@@ -1,8 +1,93 @@
-# 视界频道 (LiveTelly)
+<p align="center">
+  <b>English</b> | <a href="README.zh-CN.md">简体中文</a> | <a href="README.ja.md">日本語</a> | <a href="README.ko.md">한국어</a>
+</p>
 
-基于 B视机 (BTelly v4.0.24)「频道」模块独立抽离的 Android TV 电视直播应用。
+# <p align="center">LiveTelly · 视界频道</p>
+<p align="center"><strong>Standalone Android TV Live Channel App Split from BTelly | Native Media3 Hardware Decoding · Built-In Curated IPTV & Custom M3U | Full D-Pad & Leanback Adaptation | 3.5 MB · Zero Ads</strong></p>
+<p align="center">
+    <a href="https://github.com/qaqmin/livetelly/releases/latest">
+        <img alt="Latest Release" src="https://img.shields.io/github/v/release/qaqmin/livetelly?style=flat&color=blue">
+    </a>
+    <a href="https://codeberg.org/min09577/livetelly/releases">
+        <img alt="Codeberg Mirror" src="https://img.shields.io/badge/Codeberg-Mirror-2185D0?logo=codeberg&logoColor=white">
+    </a>
+    <img alt="API" src="https://img.shields.io/badge/API-23%2B-brightgreen">
+    <img alt="Android TV" src="https://img.shields.io/badge/Android%20TV-Leanback%20Ready-blue">
+    <img alt="APK Size" src="https://img.shields.io/badge/APK-3.5%20MB-informational">
+</p>
 
-## 核心特性
-- **全原生 Media3 ExoPlayer 硬件解码**：支持官方央视直抓嗅探 + 纯净直连回退 + 公开精选 IPTV M3U + 虎牙 WUP 官方直连。
-- **Android TV 深度适配**：Leanback Banner、双栏 `FocusLockRecyclerView` 防焦点飞出、完整遥控器快捷键（方向键切台/切组、`CH+/CH-`、`OK` 频道抽屉、`MENU` 快捷菜单、双击返回退出）、多分辨率 `dimens` 适配（720p/1080p/2K/4K）。
-- **独立增强**：菜单栏内置「频道源订阅 (M3U)」管理弹窗与「画面比例（适配/拉伸/裁剪）」记忆切换，保留收藏夹、多线路无缝切换、本地限速死链过滤与断流自动跳台。
+---
+
+> ### 📌 Project Origin — Split Out from BTelly (B视机)
+> **LiveTelly (视界频道)** is an **independent, standalone live TV module separated directly from [BTelly (B视机)](https://github.com/qaqmin/btelly) (`v4.0.24`)**.
+>
+> It extracts BTelly's battle-tested **Channels (频道)** engine — native Media3 ExoPlayer hardware decoding, CCTV official stream sniffing, curated IPTV & Huya WUP direct playback, on-device dead-link filtering, and full Android TV D-Pad ergonomics — while stripping out all Bilibili, X5 TBS, and IjkPlayer dependencies. It uses an independent package ID (`com.livetelly.tv`) so it installs cleanly side-by-side with BTelly on any Android TV box.
+
+> ### 👤 Maintainer's Corner
+> When you notice this repo hasn't shipped a new version or fixed bugs for a while, the maintainer is most likely **traveling, delivering food, gaming, or writing novels**,
+> or shuttling between the **US / Korea / Japan stock and forex markets** — or perhaps claiming unemployment benefits. Life's script is never monotonous.
+>
+> But rest assured: **every reported bug will be investigated and fixed, one by one.**
+>
+> - 📺 **Target Devices**: Android TV boxes & smart TVs (`arm64-v8a` + `armeabi-v7a`, tested on Android 14 TV container & Dangbei TV Box series)
+> - 🌐 **Dual-Platform Mirror**: Primary on [GitHub (`qaqmin/livetelly`)](https://github.com/qaqmin/livetelly), mirrored on [Codeberg (`min09577/livetelly`)](https://codeberg.org/min09577/livetelly)
+
+---
+
+## ☕ Optional Sponsorship
+
+This project is written in spare time, powered purely by passion. I'm glad if it helps you. If this project happens to solve a problem for you or saves you some tinkering time, feel free to tip as you wish.
+
+Of course, it is entirely voluntary — please don't feel any pressure. If you find it useful, a **Star** alone is a huge encouragement.
+
+<p align="center">
+    <img src="docs/images/sponsor_qr.png" alt="Sponsor QR (Binance · BEP-20)" width="360">
+</p>
+
+<p align="center"><i>Binance Wallet QR · USDT · BNB Smart Chain / BEP-20</i></p>
+
+---
+
+## ✨ Why LiveTelly
+
+| Feature | Description |
+|------|------|
+| 🧩 **Pure Split from BTelly** | Extracted cleanly from [BTelly](https://github.com/qaqmin/btelly) `v4.0.24`'s Channel module; independent package `com.livetelly.tv` installs side-by-side |
+| 🎬 **Native Media3 Hardware Decoding** | Powered by Media3 ExoPlayer `1.9.3` + IPv4-first OkHttp pool; zero X5 TBS WebView freezes |
+| 📡 **Official CCTV + Curated IPTV + Huya** | Headless system WebView sniffer for official CCTV HLS + built-in curated IPTV M3U + Huya WUP direct resolution |
+| 🔗 **Custom M3U Subscription** | Manage custom M3U playlist URLs directly from the TV `MENU` bar with instant live reload |
+| 🧹 **On-Device Dead-Link Filter** | Rate-limited `ChannelHealthFilter` (1 probe/host, 24h cache, auto IPv6 skip on IPv4-only networks) + auto-skip on broken channels |
+| ⭐ **Favorites & Cross-Group Resume** | Persistent `★ Favorites` list and automatic resume of your last watched channel on cold start |
+| 🎮 **Full Android TV D-Pad Ergonomics** | Dual-column `FocusLockRecyclerView` prevents focus escape; supports `OK`, `UP/DOWN`, `CH+/CH-`, `LEFT/RIGHT`, `MENU`, `BOOKMARK`, and double-Back exit |
+| 📐 **Aspect Ratio & Multi-Resolution TV UI** | Persisted Fit / Fill / Zoom aspect ratio toggle + responsive `dimens` buckets from 720p to 4K |
+| ⚡ **Ultra-Lightweight (3.5 MB)** | R8-minified & resource-shrunk Release APK, cold-starts straight into live playback |
+| 🚫 **Zero Ads & Privacy First** | No ads, no tracking, no accounts required |
+
+---
+
+## 🎮 TV Remote Controls
+
+| Key | Action |
+|------|------|
+| `OK` / `Enter` | Open dual-column channel drawer (left: groups, right: channels) |
+| `Up` / `Down` or `CH+` / `CH-` | Switch previous / next channel within current group (600ms debounce) |
+| `Left` / `Right` | Switch previous / next channel group |
+| `Menu` / `Settings` / `Info` | Open bottom quick menu (quality/line switch, favorite, aspect ratio, dead-link filter, subtitles, M3U source, refresh) |
+| `Bookmark` | Toggle favorite on current channel |
+| `Back` | Close overlay, or press twice within 2s to exit |
+
+---
+
+## 🆕 v1.0.0 — Initial Standalone Release (Split from BTelly v4.0.24)
+
+> ### 🚀 Independent TV Live Channel Experience
+> - **Clean Module Extraction**: Separated BTelly `v4.0.24`'s live channel engine (`MarmotLiveActivity`, `MarmotLiveData`, `IptvSourceRepository`, `IptvM3uParser`, `ChannelHealthFilter`, `FavoriteChannelStore`, `HuyaDirectProvider`, `FocusLockRecyclerView`) into a standalone `3.5 MB` Android TV app.
+> - **Standalone Menu Enhancements**: Added in-menu **M3U Source Subscription** dialog (ported from BTelly settings with instant reload) and persistent **Aspect Ratio (Fit / Fill / Zoom)** cycling.
+> - **Dedicated Release Signing**: Signed with a dedicated private keystore (`livetelly_qaqmin`).
+> - **Release Artifact**: `LiveTelly-v1.0.0-release.apk` (`3.5 MB`, SHA-256 `11b3f22608f9eda5b3bd323d88d4752fbed99c66607f0ac44a34a3625a8f5972`).
+
+---
+
+## 📖 Disclaimer
+
+> **⚠️ Notice:** This software and its source code are for learning and communication only. Commercial use is strictly prohibited. All live streams come from public networks or user-supplied M3U subscriptions.

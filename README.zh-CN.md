@@ -1,0 +1,93 @@
+<p align="center">
+  <a href="README.md">English</a> | <b>简体中文</b> | <a href="README.ja.md">日本語</a> | <a href="README.ko.md">한국어</a>
+</p>
+
+# <p align="center">视界频道 · LiveTelly</p>
+<p align="center"><strong>从 B视机 (BTelly) 独立分离的 Android TV 电视直播软件 | Media3 全原生硬解 · 内置精选 IPTV 与自定义 M3U | 深度遥控器 & Leanback 适配 | 3.5 MB · 无广告</strong></p>
+<p align="center">
+    <a href="https://github.com/qaqmin/livetelly/releases/latest">
+        <img alt="Latest Release" src="https://img.shields.io/github/v/release/qaqmin/livetelly?style=flat&color=blue">
+    </a>
+    <a href="https://codeberg.org/min09577/livetelly/releases">
+        <img alt="Codeberg Mirror" src="https://img.shields.io/badge/Codeberg-镜像-2185D0?logo=codeberg&logoColor=white">
+    </a>
+    <img alt="API" src="https://img.shields.io/badge/API-23%2B-brightgreen">
+    <img alt="Android TV" src="https://img.shields.io/badge/Android%20TV-Leanback%20就绪-blue">
+    <img alt="APK Size" src="https://img.shields.io/badge/APK-3.5%20MB-informational">
+</p>
+
+---
+
+> ### 📌 项目来源声明 — 从 B视机 (BTelly) 独立分离的「频道」板块
+> **视界频道（LiveTelly）** 是从 **[B视机（BTelly）](https://github.com/qaqmin/btelly)（`v4.0.24`）** 项目中完整抽离出来的独立「频道」板块应用。
+>
+> 本项目保留了 B视机经过真机验证的全部电视直播核心能力——原生 Media3 ExoPlayer 硬件解码、官方央视无头嗅探与纯净直连回退、内置精选 IPTV 与虎牙 WUP 官方直连、本地限速死链过滤，以及完整的 Android TV 遥控器交互适配；同时彻底移除了 B 站业务、X5 TBS 内核与 IjkPlayer 等重型依赖。采用独立包名 `com.livetelly.tv`，可与 B视机（`com.btelly`）在电视盒子上无缝并存安装。
+
+> ### 👤 维护者小记
+> 当你发现本仓库有一阵子没发新版本或修 Bug 时，维护者大概率正在 **旅游、送外卖、打游戏、写小说**，
+> 或者穿梭在 **美/韩/日股与外汇市场** 之间——也可能正在领失业金。人生剧本从不单调。
+>
+> 但请放心：**每一个反馈的 Bug 都会被逐一排查并修复。**
+>
+> - 📺 **适配设备**：Android TV 电视盒子与智能电视（支持 `arm64-v8a` + `armeabi-v7a`，兼容当贝盒子 H5 等 32 位/64 位设备）
+> - 🌐 **双平台同步**：主仓库 [GitHub (`qaqmin/livetelly`)](https://github.com/qaqmin/livetelly)，镜像仓库 [Codeberg (`min09577/livetelly`)](https://codeberg.org/min09577/livetelly)
+
+---
+
+## ☕ 自愿赞赏
+
+本项目完全利用业余时间用爱发电，如果它恰好帮你省去了折腾电视直播源的时间，欢迎随缘打赏，你的支持是持续维护的最大动力。
+
+当然完全自愿，无需有任何压力——觉得好用的话，点一个 **Star** 就是莫大的鼓励。
+
+<p align="center">
+    <img src="docs/images/sponsor_qr.png" alt="Sponsor QR (Binance · BEP-20)" width="360">
+</p>
+
+<p align="center"><i>Binance 钱包二维码 · USDT · BNB Smart Chain / BEP-20</i></p>
+
+---
+
+## ✨ 为什么选择视界频道
+
+| 特性 | 说明 |
+|------|------|
+| 🧩 **源自 B视机独立板块** | 从 [B视机 (BTelly)](https://github.com/qaqmin/btelly) `v4.0.24`「频道」模块完整抽离，独立包名 `com.livetelly.tv` 可与 B视机并存 |
+| 🎬 **全原生 Media3 硬件解码** | 基于 Media3 ExoPlayer `1.9.3` + IPv4 优先 OkHttp 连接池，彻底告别 X5 WebView 假死与转圈 |
+| 📡 **央视官方 + 精选 IPTV + 虎牙直连** | 1×1 无头系统 WebView 瞬时嗅探央视官方 HLS + 纯净直连回退 + 内置精选 M3U + 虎牙 WUP 官方直连 |
+| 🔗 **内置 M3U 订阅管理** | 在电视 `MENU` 菜单即可直接配置自定义 M3U 订阅链接或恢复内置精选源，保存后立即生效 |
+| 🧹 **本地限速死链过滤** | `ChannelHealthFilter` 按主机去重（每主机仅 1 次轻量探测、24 小时缓存、纯 IPv4 自动跳过 IPv6）+ 断流自动跳台 |
+| ⭐ **收藏夹与上次频道续播** | 持久化 `★ 我的收藏` 分组，冷启动自动跨分组恢复上次观看频道 |
+| 🎮 **B视机同级 TV 遥控适配** | 双栏 `FocusLockRecyclerView` 防长按焦点飞出；完整支持 `OK`、方向键、`CH+/CH-`、`MENU`、`收藏键` 与双击返回退出 |
+| 📐 **画面比例 & 多分辨率适配** | 新增记忆式「适配 / 拉伸 / 裁剪」画面比例切换，完整沿用 720p / 1080p / 2K / 4K 多档 `dimens` |
+| ⚡ **极致轻量（仅 3.5 MB）** | R8 混淆压缩与资源精简，开屏直进直播画面，无冗余启动页 |
+| 🚫 **纯净无广告** | 无开屏广告、无统计追踪、无需登录账号 |
+
+---
+
+## 🎮 电视遥控器快捷键
+
+| 按键 | 功能 |
+|------|------|
+| `OK / 确认键` | 弹出双栏频道抽屉（左侧分组 + 右侧频道列表） |
+| `上 / 下` 或 `CH+ / CH-` | 同分组内切换上/下一个频道（600ms 防抖连按切台） |
+| `左 / 右` | 快速切换上/下一个频道分组 |
+| `MENU / 设置 / 信息键` | 弹出底部快捷菜单（画质/多线路切换、收藏、画面比例、过滤失效频道、字幕开关、M3U 订阅管理、刷新频道源） |
+| `收藏键 (BOOKMARK)` | 一键收藏 / 取消收藏当前频道 |
+| `返回键` | 关闭浮层，或 2 秒内双击退出应用 |
+
+---
+
+## 🆕 v1.0.0 — 独立首发版（分离自 B视机 v4.0.24）
+
+> ### 🚀 轻量化独立电视直播体验
+> - **完整抽离频道引擎**：从 B视机 `v4.0.24` 独立分离 `MarmotLiveActivity`、`MarmotLiveData`、`IptvSourceRepository`、`IptvM3uParser`、`ChannelHealthFilter`、`FavoriteChannelStore`、`HuyaDirectProvider` 与 `FocusLockRecyclerView`，打造仅 `3.5 MB` 的纯电视直播应用。
+> - **独立版菜单增强**：在底部 `MENU` 快捷栏内置「频道源订阅 (M3U)」TV 弹窗（保存即刷新）与「画面比例（适配 / 拉伸 / 裁剪）」持久化切换。
+> - **独立签名体系**：启用专属私有签名密钥（`livetelly_qaqmin`）。
+> - **发布产物**：`LiveTelly-v1.0.0-release.apk`（`3.5 MB`，SHA-256：`11b3f22608f9eda5b3bd323d88d4752fbed99c66607f0ac44a34a3625a8f5972`）。
+
+---
+
+## 📖 免责声明
+
+> **⚠️ 声明：** 本软件及源代码仅限技术学习与交流使用，严禁用于任何商业用途。应用内频道流均来自公开网络或用户自定义 M3U 订阅。
