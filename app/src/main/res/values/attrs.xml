@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <attr name="tvSurfaceRaised" format="color|reference" />
+    <attr name="tvSurfaceOverlay" format="color|reference" />
+    <attr name="tvDivider" format="color|reference" />
+    <attr name="tvAccent" format="color|reference" />
+    <attr name="tvAccentDim" format="color|reference" />
+    <attr name="tvAccentOn" format="color|reference" />
+    <attr name="tvTextPrimary" format="color|reference" />
+    <attr name="tvTextSecondary" format="color|reference" />
+</resources>

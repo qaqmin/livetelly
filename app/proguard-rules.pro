@@ -1,0 +1,28 @@
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+-keepattributes Signature
+-keepattributes InnerClasses,EnclosingMethod
+-keepattributes Exceptions
+-keepattributes *Annotation*
+
+# Gson
+-keep class com.google.gson.** { *; }
+-keep class * implements com.google.gson.TypeAdapterFactory
+-keep class * implements com.google.gson.JsonSerializer
+-keep class * implements com.google.gson.JsonDeserializer
+-keep,allowobfuscation class * extends com.google.gson.reflect.TypeToken
+
+# OkHttp
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-keep class okhttp3.** { *; }
+-keep interface okhttp3.** { *; }
+
+# Marmot domain models (Gson reflection)
+-keep class com.livetelly.tv.feature.marmot.domain.** { *; }
+-keepclassmembers class com.livetelly.tv.feature.marmot.domain.** {
+    <init>(...);
+}
+
+-dontwarn javax.annotation.**
+-dontwarn kotlin.Unit

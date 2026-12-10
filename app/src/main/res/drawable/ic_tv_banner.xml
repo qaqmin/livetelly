@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Deep obsidian TV background -->
+    <path
+        android:fillColor="#0E1729"
+        android:pathData="M0,0 L320,0 L320,180 L0,180 Z" />
+    <!-- Subtle accent bar on left -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M0,0 L8,0 L8,180 L0,180 Z" />
+    <!-- Glowing TV Icon -->
+    <path
+        android:fillColor="#162844"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="4"
+        android:pathData="M64,54 L152,54 A10,10 0 0,1 162,64 L162,118 A10,10 0 0,1 152,128 L64,128 A10,10 0 0,1 54,118 L54,64 A10,10 0 0,1 64,54 Z" />
+    <path
+        android:strokeColor="#7DD3FC"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M88,138 L128,138" />
+    <path
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M94,40 L108,54 L122,40" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M98,74 L126,91 L98,108 Z" />
+    <!-- Stylized Signal Waves on right -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M196,68 A32,32 0 0,1 196,114" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#7DD3FC"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M216,54 A50,50 0 0,1 216,128" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="3"
+        android:strokeAlpha="0.55"
+        android:strokeLineCap="round"
+        android:pathData="M238,40 A68,68 0 0,1 238,142" />
+</vector>
