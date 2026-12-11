@@ -78,6 +78,11 @@ Of course, it is entirely voluntary — please don't feel any pressure. If you f
 
 ---
 
+## 🆕 v1.6.2 — Fix CNTV Cinema 1080p/720p HLS Playback (`hls_h5e_url`)
+
+> - **CNTV Direct HLS Fix**: Prioritizes `manifest.hls_h5e_url` (`dh5.cntv.cdn20.com/asp/h5e/hls/main/...`) for 720p/1080p China-CDN playback, resolving the HTTP 404 sub-playlist error on legacy `hls_url` caught during Dangbei DBBOX-A2 testing.
+> - **Release Artifact**: `LiveTelly-v1.6.2-release.apk` (`3.56 MB`, SHA-256 `b960887d1331b1c323b218901c5c6e85d0f2f875599e6b98deb2928ca7bac8ee`).
+
 ## 🆕 v1.6.1 — Direct-Play CNTV Official Cinema Library & Faster Domestic OTA
 
 > - **China-Direct Official Cinema (`🎬 视界影院`)**: Prioritizes official free CCTV/CNTV documentaries, classic dramas, animations (with episode selector), and Chinese keyword search via direct China-CDN HLS (`vdn.apps.cntv.cn`), while keeping Internet Archive under **海外公版**.

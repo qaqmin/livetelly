@@ -338,13 +338,15 @@ object PublicDomainMovieRepository {
                 parseCntvVideoInfoHls(resp.body?.string().orEmpty())
             }
         }.getOrNull()
-        return resolved ?: "https://hls.cntv.cdn20.com/asp/hls/main/0303000a/3/default/$clean/main.m3u8?maxbr=2048"
+        return resolved ?: "https://dh5.cntv.cdn20.com/asp/h5e/hls/main/0303000a/3/default/$clean/main.m3u8"
     }
 
     fun parseCntvVideoInfoHls(rawJson: String): String? {
         if (rawJson.isBlank()) return null
         return runCatching {
             val obj = JSONObject(rawJson)
+            val h5e = obj.optJSONObject("manifest")?.optString("hls_h5e_url").orEmpty().trim()
+            if (h5e.startsWith("http")) return@runCatching h5e
             val hls = obj.optString("hls_url").trim()
             if (hls.startsWith("http")) hls else null
         }.getOrNull()

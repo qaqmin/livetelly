@@ -38,10 +38,10 @@ class PublicDomainMovieRepositoryTest {
     fun extractCntvGuidAndParseHls_workCorrectly() {
         val html = """<script>var guid = "611dfd08172c4e3082289d6d33db4df4";</script>"""
         assertEquals("611dfd08172c4e3082289d6d33db4df4", PublicDomainMovieRepository.extractCntvGuidFromHtml(html))
-        val vdn = """{"hls_url":"https://hls.cntv.cdn20.com/asp/hls/main/0303000a/3/default/611dfd08172c4e3082289d6d33db4df4/main.m3u8?maxbr=2048"}"""
+        val vdn = """{"hls_url":"https://hls.cntv.cdn20.com/old.m3u8","manifest":{"hls_h5e_url":"https://dh5.cntv.cdn20.com/asp/h5e/hls/main/0303000a/3/default/611dfd08172c4e3082289d6d33db4df4/main.m3u8"}}"""
         val hls = PublicDomainMovieRepository.parseCntvVideoInfoHls(vdn)
         assertNotNull(hls)
-        assertTrue(hls!!.contains("main.m3u8"))
+        assertTrue(hls!!.contains("/asp/h5e/hls/main/"))
         assertNull(PublicDomainMovieRepository.parseCntvVideoInfoHls("{}"))
     }
 

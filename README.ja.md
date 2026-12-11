@@ -33,7 +33,7 @@
 | 🔗 **カスタム M3U 購読管理** | TV の `MENU` バーから直接 M3U URL を登録・即時リロード可能 |
 | 🧹 **端末内デッドリンク除去** | `ChannelHealthFilter`（ホスト単位 1 リクエスト・24 時間キャッシュ・自動スキップ） |
 | 🎮 **Android TV 完全対応** | `FocusLockRecyclerView`、`LEANBACK_LAUNCHER`、`CH+/CH-`・`OK`・`MENU`・画面比率切替（フィット / フル / ズーム） |
-| ⚡ **超軽量 3.5 MB** | R8 最適化済み、`LiveTelly-v1.6.1-release.apk`（SHA-256: `bc1fc727a4f8b298491e9ab0df6bb05da6bfdea4eb5604f29abff97153d0511f`） |
+| ⚡ **超軽量 3.5 MB** | R8 最適化済み、`LiveTelly-v1.6.2-release.apk`（SHA-256: `b960887d1331b1c323b218901c5c6e85d0f2f875599e6b98deb2928ca7bac8ee`） |
 
 ---
 

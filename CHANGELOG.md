@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.6.2 (2026-12-11)
+- **Fix CNTV Cinema HLS Sub-Playlist 404 (`PublicDomainMovieRepository`)**: Switched CNTV stream resolution to prioritize `manifest.hls_h5e_url` (`dh5.cntv.cdn20.com/asp/h5e/hls/main/...`, supporting unencrypted 720p & 1080p VOD `.ts` segments) over the deprecated legacy `hls_url` (`hls.cntv.cdn20.com/asp/hls/main/...` whose `2000.m3u8` sub-playlist returns HTTP 404).
+- **Release Artifact**: `LiveTelly-v1.6.2-release.apk` (`3.56 MB`, SHA-256 `b960887d1331b1c323b218901c5c6e85d0f2f875599e6b98deb2928ca7bac8ee`).
+
 ## v1.6.1 (2026-12-11)
 - **Domestic Direct-Play Official Cinema Library (`PublicDomainMovieRepository`, `MainActivity`)**:
   - Upgraded **🎬 视界影院** to prioritize direct China-CDN official free content from **CCTV / CNTV** (`api.cntv.cn` + `search.cctv.com` + `vdn.apps.cntv.cn` HLS `.m3u8`), fixing the real-device China broadband timeout on `archive.org`.
