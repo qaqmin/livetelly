@@ -74,6 +74,8 @@ import com.livetelly.tv.feature.marmot.iptv.FavoriteChannelStore
 import com.livetelly.tv.BuildConfig
 import com.livetelly.tv.SignatureMark
 import com.livetelly.tv.feature.marmot.epg.CatchupProtocol
+import com.livetelly.tv.feature.marmot.cinema.PublicDomainMovieRepository
+import com.livetelly.tv.feature.marmot.cinema.VodProgressStore
 import com.livetelly.tv.feature.marmot.epg.EpgRepository
 import com.livetelly.tv.feature.marmot.iptv.AppConfigBackup
 import com.livetelly.tv.feature.marmot.iptv.GroupPreferenceStore
@@ -187,6 +189,9 @@ class MainActivity : AppCompatActivity() {
 
 
     private var currentVod: Vod? = null
+    private var currentCinemaMovie: PublicDomainMovieRepository.ClassicMovie? = null
+    private var lastCinemaCategory: PublicDomainMovieRepository.CinemaCategory = PublicDomainMovieRepository.CinemaCategory.CURATED
+    private var pendingVodSeekMs: Long = 0L
     private val provinces = ArrayList<Live>()
     private var currentProvinceIndex = 0
     private var isChannelMenuShowing = false
@@ -225,6 +230,10 @@ class MainActivity : AppCompatActivity() {
     private val switchChannelRunnable = Runnable { playCurrent() }
 
     private val sniffTimeoutRunnable = Runnable {
+        if (currentCinemaMovie != null) {
+            saveCurrentCinemaProgress()
+            currentCinemaMovie = null
+        }
         val vod = currentVod ?: return@Runnable
         val cid = extractCctvChannelId(vod.url)
         if (cid != null) {
@@ -437,7 +446,12 @@ class MainActivity : AppCompatActivity() {
                         consecutiveStallTicks = 0
                         mainHandler.removeCallbacks(stallWatchdogRunnable)
                         mainHandler.postDelayed(stallWatchdogRunnable, 3_000L)
-                        AppLog.i(TAG, "ExoPlayer STATE_READY: ${currentVod?.name} hasVideo=$hasVideoFrame")
+                        if (currentCinemaMovie != null && pendingVodSeekMs > 0L) {
+                            val target = pendingVodSeekMs
+                            pendingVodSeekMs = 0L
+                            player.seekTo(target)
+                        }
+                        AppLog.i(TAG, "ExoPlayer STATE_READY: ${currentCinemaMovie?.title ?: currentVod?.name} hasVideo=$hasVideoFrame")
                     }
                     Player.STATE_ENDED -> {
                         mainHandler.removeCallbacks(bufferTimeoutRunnable)
@@ -1538,6 +1552,12 @@ $scriptTags
             isCurrent = false,
             level = -109
         )
+        val cinemaItem = HzItem(
+            name = if (currentCinemaMovie != null) "📺 返回电视直播" else "🎬 视界影院",
+            action = if (currentCinemaMovie != null) "__EXIT_CINEMA__" else "__OPEN_CINEMA__",
+            isCurrent = currentCinemaMovie != null,
+            level = -109
+        )
         val epgGuideItem = HzItem(
             name = "📅 今日节目单 / 回看",
             action = "__EPG_SCHEDULE__",
@@ -1570,6 +1590,7 @@ $scriptTags
             add(subItem)
             add(m3uItem)
             add(refreshItem)
+            add(cinemaItem)
             add(epgGuideItem)
             add(groupMgrItem)
             add(aboutItem)
@@ -1593,6 +1614,8 @@ $scriptTags
                 "__TOGGLE_BOOT_START__" -> toggleBootAutoStart()
                 "__MANAGE_M3U_SOURCE__" -> showChannelM3uSourceDialog()
                 "__REFRESH_PUBLIC_SOURCES__" -> refreshPublicSourcesAsync()
+                "__OPEN_CINEMA__" -> showClassicCinemaDialog()
+                "__EXIT_CINEMA__" -> exitCinemaModeToLive()
                 "__EPG_SCHEDULE__" -> showEpgScheduleDialog()
                 "__MANAGE_GROUPS__" -> showGroupManagerDialog()
                 "__ABOUT_AND_UPDATE__" -> showAboutAndUpdateDialog()
@@ -1748,7 +1771,19 @@ $scriptTags
         }
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                if (numberZapBuffer.isNotEmpty()) {
+                if (currentCinemaMovie != null) {
+                    val p = exoPlayer
+                    if (p != null) {
+                        if (p.isPlaying) {
+                            p.pause()
+                            saveCurrentCinemaProgress()
+                            showCinemaVodOsd("已暂停  ·  OK 继续播放  ·  ←→ 快退/快进 15 秒")
+                        } else {
+                            p.play()
+                            showCinemaVodOsd("正在播放  ·  OK 暂停  ·  ←→ 快退/快进 15 秒")
+                        }
+                    }
+                } else if (numberZapBuffer.isNotEmpty()) {
                     commitNumberZap()
                 } else {
                     showChannelMenu()
@@ -1756,7 +1791,16 @@ $scriptTags
                 return true
             }
             KeyEvent.KEYCODE_INFO -> {
-                currentVod?.let { showCinemaOsd(it) }
+                if (currentCinemaMovie != null) {
+                    val p = exoPlayer
+                    val pos = p?.currentPosition ?: 0L
+                    val dur = p?.duration ?: 0L
+                    val curStr = VodProgressStore.formatDurationMs(pos)
+                    val durStr = if (dur > 0L) VodProgressStore.formatDurationMs(dur) else "--:--"
+                    showCinemaVodOsd("进度 $curStr / $durStr  ·  OK 暂停  ·  ←→ 跳转 15 秒")
+                } else {
+                    currentVod?.let { showCinemaOsd(it) }
+                }
                 return true
             }
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS -> { showQualityMenu(); return true }
@@ -1768,9 +1812,20 @@ $scriptTags
             }
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> return goNext(if (invertUpDown) "down" else "up")
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> return goNext(if (invertUpDown) "up" else "down")
-            KeyEvent.KEYCODE_DPAD_LEFT -> return goNext("left")
-            KeyEvent.KEYCODE_DPAD_RIGHT -> return goNext("right")
-
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (currentCinemaMovie != null) {
+                    seekCinemaVodBy(-15_000L)
+                    return true
+                }
+                return goNext("left")
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (currentCinemaMovie != null) {
+                    seekCinemaVodBy(15_000L)
+                    return true
+                }
+                return goNext("right")
+            }
         }
         return super.dispatchKeyEvent(event)
     }
@@ -1780,6 +1835,7 @@ $scriptTags
             isChannelMenuShowing -> hideChannelMenu()
             isQualityMenuShowing -> hideQualityMenu()
             binding.osdBar.visibility == View.VISIBLE -> hideCinemaOsd()
+            currentCinemaMovie != null -> exitCinemaModeToLive()
             else -> {
                 if (System.currentTimeMillis() - exitTime <= exitInterval) {
                     finish()
@@ -2025,6 +2081,7 @@ $scriptTags
 
     override fun onPause() {
         super.onPause()
+        saveCurrentCinemaProgress()
         mainHandler.removeCallbacks(stallWatchdogRunnable)
         ViewUtils.keepScreenOn(this, false)
         exoPlayer?.pause()
@@ -2639,4 +2696,236 @@ $scriptTags
             groupAdapter.submitList(provinces.toList())
         }
     }
+
+    // ==================== v1.6.0: 视界影院（公版经典电影点播） ====================
+
+    private fun showClassicCinemaDialog(
+        category: PublicDomainMovieRepository.CinemaCategory = lastCinemaCategory,
+        searchKeyword: String = ""
+    ) {
+        lastCinemaCategory = category
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(36, 24, 36, 20)
+        }
+
+        val catRow = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        val catInner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        var activeDialog: androidx.appcompat.app.AlertDialog? = null
+
+        PublicDomainMovieRepository.CinemaCategory.entries.forEach { cat ->
+            val btn = android.widget.Button(this).apply {
+                text = if (cat == category && searchKeyword.isBlank()) "● ${cat.label}" else cat.label
+                isAllCaps = false
+                textSize = 14f
+                setOnClickListener {
+                    activeDialog?.dismiss()
+                    showClassicCinemaDialog(cat, "")
+                }
+            }
+            catInner.addView(btn)
+        }
+        val searchBtn = android.widget.Button(this).apply {
+            text = "🔍 搜片"
+            isAllCaps = false
+            textSize = 14f
+            setOnClickListener {
+                activeDialog?.dismiss()
+                showCinemaSearchInputDialog()
+            }
+        }
+        catInner.addView(searchBtn)
+        catRow.addView(catInner)
+        container.addView(catRow)
+
+        val statusView = TextView(this).apply {
+            text = if (searchKeyword.isNotBlank()) "正在检索公版影库：$searchKeyword ..." else "正在加载「${category.label}」公版经典片单..."
+            setTextColor(Color.parseColor("#B0BEC5"))
+            textSize = 13f
+            setPadding(4, 14, 4, 10)
+        }
+        container.addView(statusView)
+
+        val listView = android.widget.ListView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                (resources.displayMetrics.heightPixels * 0.52f).toInt()
+            )
+        }
+        container.addView(listView)
+
+        val titleText = if (searchKeyword.isNotBlank()) {
+            "🎬 视界影院 · 搜索「$searchKeyword」"
+        } else {
+            "🎬 视界影院 · ${category.label}（公版免费经典）"
+        }
+
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(titleText)
+            .setView(container)
+            .setNeutralButton("公开影视轮播源") { _, _ ->
+                showPublicMovieM3uPresetDialog()
+            }
+            .setNegativeButton("关闭", null)
+            .create()
+        activeDialog = dialog
+        dialog.show()
+
+        lifecycleScope.launch {
+            val movies = withContext(Dispatchers.IO) {
+                PublicDomainMovieRepository.fetchCategoryMoviesSync(category, searchKeyword)
+            }
+            if (isFinishing || isDestroyed) return@launch
+            if (movies.isEmpty()) {
+                statusView.text = "未找到匹配影片，可切换其他分类或换个英文片名搜索"
+                return@launch
+            }
+            statusView.text = "共 ${movies.size} 部公版经典影片（OK 直接点播 · 播放中 ←→ 快退/快进 15 秒）"
+            val labels = movies.map { m ->
+                val yr = if (m.year.isNotBlank()) " (${m.year})" else ""
+                val resumeMs = VodProgressStore.load(this@MainActivity, m.identifier)
+                val resumeTag = if (resumeMs > 0L) "  [续播 ${VodProgressStore.formatDurationMs(resumeMs)}]" else ""
+                "🎬 ${m.title}$yr$resumeTag"
+            }
+            listView.adapter = android.widget.ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_list_item_1,
+                labels
+            )
+            listView.setOnItemClickListener { _, _, pos, _ ->
+                val chosen = movies.getOrNull(pos) ?: return@setOnItemClickListener
+                dialog.dismiss()
+                playClassicCinemaMovie(chosen)
+            }
+            listView.requestFocus()
+        }
+    }
+
+    private fun showCinemaSearchInputDialog() {
+        val input = EditText(this).apply {
+            hint = "输入英文片名关键词，如 Chaplin / Holmes / SciFi"
+            isSingleLine = true
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("🔍 搜索视界影院（Internet Archive 公版片库）")
+            .setView(input)
+            .setPositiveButton("搜索") { _, _ ->
+                val kw = input.text?.toString()?.trim().orEmpty()
+                if (kw.isNotEmpty()) {
+                    showClassicCinemaDialog(PublicDomainMovieRepository.CinemaCategory.FEATURE, kw)
+                }
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun showPublicMovieM3uPresetDialog() {
+        val presets = listOf(
+            "🎬 iptv-org 公开电影频道 (movies.m3u)" to "https://iptv-org.github.io/iptv/categories/movies.m3u",
+            "🎞️ iptv-org 经典怀旧频道 (classic.m3u)" to "https://iptv-org.github.io/iptv/categories/classic.m3u",
+            "🌍 iptv-org 纪录片频道 (documentary.m3u)" to "https://iptv-org.github.io/iptv/categories/documentary.m3u",
+            "✨ iptv-org 动画频道 (animation.m3u)" to "https://iptv-org.github.io/iptv/categories/animation.m3u"
+        )
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("一键订阅合法公开影视轮播源")
+            .setItems(presets.map { it.first }.toTypedArray()) { _, which ->
+                val (label, url) = presets[which]
+                IptvSourceRepository.setCustomM3uUrl(this, url)
+                Toast.makeText(this, "已订阅 $label，正在刷新频道...", Toast.LENGTH_SHORT).show()
+                refreshPublicSourcesAsync()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun playClassicCinemaMovie(movie: PublicDomainMovieRepository.ClassicMovie) {
+        Toast.makeText(this, "正在解析公版片源：${movie.title} ...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val mp4Url = withContext(Dispatchers.IO) {
+                PublicDomainMovieRepository.resolvePlayableMp4UrlSync(movie)
+            }
+            if (isFinishing || isDestroyed) return@launch
+            if (mp4Url.isNullOrBlank()) {
+                Toast.makeText(this@MainActivity, "该影片暂未找到可直连的 MP4 源，请换一部", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            currentCinemaMovie = movie
+            pendingVodSeekMs = VodProgressStore.load(this@MainActivity, movie.identifier)
+            activePlayGeneration++
+            decoderRecoverAttemptsForGen = 0
+            hideChannelMenu()
+            hideQualityMenu()
+            playNativeStream(
+                streamUrl = mp4Url,
+                referer = "https://archive.org/",
+                origin = "https://archive.org",
+                userAgent = "Mozilla/5.0 (Linux; Android TV) LiveTelly/1.6.0"
+            )
+            val resumeHint = if (pendingVodSeekMs > 0L) {
+                "已从 ${VodProgressStore.formatDurationMs(pendingVodSeekMs)} 续播"
+            } else {
+                "公版经典点播  ·  ←→ 快退/快进 15 秒  ·  OK 暂停"
+            }
+            showCinemaVodOsd(resumeHint)
+        }
+    }
+
+    private fun seekCinemaVodBy(deltaMs: Long) {
+        val p = exoPlayer ?: return
+        val dur = p.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+        val next = (p.currentPosition + deltaMs).coerceIn(0L, dur)
+        p.seekTo(next)
+        saveCurrentCinemaProgress()
+        val curStr = VodProgressStore.formatDurationMs(next)
+        val durStr = if (p.duration > 0L) VodProgressStore.formatDurationMs(p.duration) else "--:--"
+        showCinemaVodOsd("进度 $curStr / $durStr  ·  ←→ 每次跳转 15 秒")
+    }
+
+    private fun showCinemaVodOsd(subtitle: String) {
+        val movie = currentCinemaMovie ?: return
+        binding.osdChannelNum.text = "VOD"
+        binding.osdChannelName.text = movie.title
+        binding.osdChannelMeta.text = if (movie.year.isNotBlank()) "视界影院 · ${movie.year}" else "视界影院"
+        binding.osdClock.text = clockFormat.format(Date())
+        binding.osdBadgeRes.text = lastVideoResBadge.ifBlank { "MP4" }
+        binding.osdBadgeRes.visibility = View.VISIBLE
+        binding.osdBadgeCodec.text = lastVideoCodecBadge.ifBlank { "公版经典" }
+        binding.osdBadgeCodec.visibility = View.VISIBLE
+        binding.osdBadgeLine.visibility = View.GONE
+        binding.osdEpgNow.text = subtitle
+        binding.osdEpgNext.text = "按 BACK 返回电视直播  ·  按 MENU 切换影片"
+        val p = exoPlayer
+        if (p != null && p.duration > 0L) {
+            val pct = ((p.currentPosition * 100L) / p.duration).toInt().coerceIn(0, 100)
+            binding.osdEpgProgress.progress = pct
+            binding.osdEpgProgress.visibility = View.VISIBLE
+        } else {
+            binding.osdEpgProgress.progress = 0
+        }
+        binding.osdEpgContainer.visibility = View.VISIBLE
+        binding.osdBar.alpha = 1f
+        binding.osdBar.visibility = View.VISIBLE
+        mainHandler.removeCallbacks(hideOsdRunnable)
+        mainHandler.postDelayed(hideOsdRunnable, 4_500L)
+    }
+
+    private fun saveCurrentCinemaProgress() {
+        val movie = currentCinemaMovie ?: return
+        val p = exoPlayer ?: return
+        VodProgressStore.save(this, movie.identifier, p.currentPosition, p.duration)
+    }
+
+    private fun exitCinemaModeToLive() {
+        saveCurrentCinemaProgress()
+        currentCinemaMovie = null
+        Toast.makeText(this, "已退出视界影院，返回电视直播", Toast.LENGTH_SHORT).show()
+        if (currentVod != null) {
+            playCurrent()
+        }
+    }
+
 }

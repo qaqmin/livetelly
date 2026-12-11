@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.6.0 (2026-12-11)
+- **Built-in Public-Domain Classic Cinema — 🎬 视界影院 (`PublicDomainMovieRepository`, `VodProgressStore`, `MainActivity`)**:
+  - Added an embedded classic movie VOD hub accessible directly from the TV MENU (**「🎬 视界影院」** / **「📺 返回电视直播」**), powered by official keyless **Internet Archive** (`archive.org`) APIs (`advancedsearch.php` + `metadata/{id}/files`) with family-safe filtering and automatic playable MP4 stream resolution.
+  - Ships with **7 categories** (`精选经典`, `热门电影`, `黑白悬疑`, `经典科幻`, `经典喜剧`, `经典动画`, `历史纪录片`), **13 live-verified curated classics** for instant 0ms loading (including *The General*, *Charlie Chaplin Festival*, *His Girl Friday*, *Sherlock Holmes*, *Night of the Living Dead*, *Plan 9 from Outer Space*, *Nosferatu*, *The Phantom of the Opera*, *Metropolis*, etc.), plus live keyword search (`🔍 搜片`).
+  - Added full TV remote VOD playback controls: `←/→` ±15s seek, `OK` play/pause, Cinema VOD OSD progress bar, per-movie resume position persistence (`VodProgressStore`), and `BACK` to return directly to live TV.
+  - Added one-click subscription presets for legitimate public `iptv-org` movie/classic/documentary/animation M3U playlists (`公开影视轮播源`).
+- **Unit Tests & ProGuard**: Added `PublicDomainMovieRepositoryTest` and R8 keep rules for `com.livetelly.tv.feature.marmot.cinema.**`.
+- **Release Artifact**: `LiveTelly-v1.6.0-release.apk` (`3.56 MB`, SHA-256 `3b87010ce7c8b6dc829ca3758e979e83d8d3919ab8e7581cbac3d6d207327763`).
+
 ## v1.5.2 (2026-12-11)
 - **Fix Corrupted / Green Screen on Hardware H.264 Decoders (`MainActivity`)**: Enabled `DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS | FLAG_ALLOW_NON_IDR_KEYFRAMES` on both `DefaultHlsExtractorFactory` and `DefaultExtractorsFactory`, fixing frame-boundary splitting errors (`H264CheckNewFrame: bDecSecondFieldError=1 / the first slice of the frame is not 0`) on Allwinner `cedarc` (`OMX.allwinner.video.decoder.avc`) that caused macroblocking and green-screen artifacts on long-running live channels (Dangbei DBBOX-A2 verified: `cedarc` errors dropped from `184 / 3s` to `0 / 15s` on CCTV-13).
 - **Decoder Health & Auto-Fallback Watchdog (`AnalyticsListener`)**: Added live video decoder tracking (`onVideoDecoderInitialized`), a 6-second dropped-frame spike monitor (`onDroppedVideoFrames`), and `onVideoCodecError` recovery that automatically resets the decoder or switches to software compatibility mode (`c2.android.avc.decoder`) when abnormal decoding occurs.

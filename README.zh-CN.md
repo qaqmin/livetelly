@@ -78,6 +78,12 @@
 
 ---
 
+## 🆕 v1.6.0 — 内置公版经典电影点播「🎬 视界影院」
+
+> - **内置公版免费电影库 (`PublicDomainMovieRepository`)**：按 `MENU` 选择 **「🎬 视界影院」** 即可秒开 13 部实测可播的公版经典电影（《将军号》《卓别林经典喜剧合集》《女友礼拜五》《福尔摩斯》《活死人之夜》《大都会》等），并支持 7 大分类浏览与关键词在线搜片，全部基于合法公开的 Internet Archive (`archive.org`) 官方接口自动解析直连 MP4。
+> - **遥控器点播播控与断点续播 (`VodProgressStore`)**：点播影片支持 `←/→` 快退/快进 15 秒、`OK` 暂停/继续、影院级进度 OSD、自动记录观影断点下次续播，按 `BACK` 一键返回电视直播；同时内置 `iptv-org` 公开电影/经典/纪录片/动画 M3U 轮播源一键订阅。
+> - **发布产物**：`LiveTelly-v1.6.0-release.apk`（`3.56 MB`，SHA-256：`3b87010ce7c8b6dc829ca3758e979e83d8d3919ab8e7581cbac3d6d207327763`）。
+
 ## 🆕 v1.5.2 — 根治硬解花屏绿屏与解码异常自动恢复
 
 > - **修复 TS/HLS 帧边界切分**：为 `DefaultHlsExtractorFactory` 与 `DefaultExtractorsFactory` 注入 `FLAG_DETECT_ACCESS_UNITS | FLAG_ALLOW_NON_IDR_KEYFRAMES`，彻底解决全志 `cedarc`（`OMX.allwinner.video.decoder.avc`）因多 Slice / 隔行场切分异常导致的花屏、绿屏问题（当贝 DBBOX-A2 实测 `CCTV-13` 报错从 `184 次/3秒` 降至 `0`）。

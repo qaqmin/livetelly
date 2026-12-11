@@ -78,6 +78,12 @@ Of course, it is entirely voluntary — please don't feel any pressure. If you f
 
 ---
 
+## 🆕 v1.6.0 — Built-in Public-Domain Classic Cinema (🎬 视界影院)
+
+> - **Public-Domain Classic Cinema VOD**: Open **MENU -> 🎬 视界影院** to browse 7 categories (`精选经典`, `热门电影`, `黑白悬疑`, `经典科幻`, `经典喜剧`, `经典动画`, `历史纪录片`), 13 instant-load curated classics, and live Internet Archive (`archive.org`) search with automatic MP4 playback.
+> - **TV Remote VOD Controls & Resume**: Supports `←/→` ±15s seek, `OK` play/pause, VOD progress OSD, automatic per-movie resume (`VodProgressStore`), and `BACK` to return to live TV, plus one-click `iptv-org` public movie/classic/doc/animation M3U presets.
+> - **Release Artifact**: `LiveTelly-v1.6.0-release.apk` (`3.56 MB`, SHA-256 `3b87010ce7c8b6dc829ca3758e979e83d8d3919ab8e7581cbac3d6d207327763`).
+
 ## 🆕 v1.5.2 — Hardware H.264 Green-Screen Fix & Decoder Recovery Watchdog
 
 > - **TS/HLS Frame Boundary Fix**: Enabled `FLAG_DETECT_ACCESS_UNITS | FLAG_ALLOW_NON_IDR_KEYFRAMES` in `DefaultHlsExtractorFactory` & `DefaultExtractorsFactory`, eliminating Allwinner `cedarc` H.264 slice/field corruption and green-screen artifacts.
