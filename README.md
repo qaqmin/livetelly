@@ -78,6 +78,13 @@ Of course, it is entirely voluntary — please don't feel any pressure. If you f
 
 ---
 
+## 🆕 v1.2.0 — EPG Program Guide, Multi-Line Speed Test, Boot Auto-Start & LAN QR M3U Upload
+
+> - **EPG Program Guide**: Live current/next program info and cyan progress bar in the Cinema OSD with smart channel name normalization (`CCTV1`–`CCTV17`, satellite channels) and per-day caching.
+> - **Multi-Line Speed Test & Auto-Switch**: Parallel TTFB latency probing (**⚡ 测速优选线路**) to lock onto the fastest live line, plus a persisted **卡顿自动切源** toggle in MENU.
+> - **Boot Auto-Start & LAN QR Push**: Persisted **开机自启** toggle (`BootReceiver`) and built-in **📱 扫码传源** LAN HTTP server + QR code dialog for pushing M3U URLs or uploading local `.m3u` files directly from a phone.
+> - **Release Artifact**: `LiveTelly-v1.2.0-release.apk` (`3.5 MB`, SHA-256 `6223ce1a692ebb869d225a7de3e1d55953cf28dd3f607c6bbc0a5c477ec39a3e`).
+
 ## 🆕 v1.1.0 — Cinema TV UI Overhaul, Disk Cache & 0–9 Numeric Zapping
 
 > - **Cinema TV UI**: New obsidian-glass Cinema OSD Info Bar (channel number, live clock, resolution/codec badges, remote hints), dual-column glass channel drawer with focus-driven group preview, floating MENU dock, translucent buffering pill, and numeric zap overlay.

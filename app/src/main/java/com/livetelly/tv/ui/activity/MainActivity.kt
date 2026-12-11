@@ -53,6 +53,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.appcompat.app.AppCompatDialog
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -68,7 +69,12 @@ import com.livetelly.tv.feature.marmot.domain.MarmotModels.Live
 import com.livetelly.tv.feature.marmot.domain.MarmotModels.Vod
 import com.livetelly.tv.feature.marmot.iptv.ChannelHealthFilter
 import com.livetelly.tv.feature.marmot.iptv.FavoriteChannelStore
+import com.livetelly.tv.feature.marmot.epg.EpgRepository
 import com.livetelly.tv.feature.marmot.iptv.ChannelNumberIndex
+import com.livetelly.tv.feature.marmot.iptv.LanM3uServer
+import com.livetelly.tv.feature.marmot.iptv.QrCodeGenerator
+import com.livetelly.tv.feature.marmot.iptv.StreamSpeedTester
+import com.livetelly.tv.receiver.BootReceiver
 import com.livetelly.tv.feature.marmot.iptv.IptvCacheStore
 import com.livetelly.tv.feature.marmot.iptv.IptvSourceRepository
 import java.text.SimpleDateFormat
@@ -108,6 +114,9 @@ class MainActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences("livetelly_prefs", Context.MODE_PRIVATE) }
     private var resizeModeIndex = 0
     private var invertUpDown = false
+    private var autoSwitchEnabled = true
+    private var lanM3uServer: LanM3uServer? = null
+    private var epgFetchJob: kotlinx.coroutines.Job? = null
     private var lastVideoResBadge: String = ""
     private var lastVideoCodecBadge: String = ""
     private val numberZapBuffer = StringBuilder()
@@ -224,7 +233,7 @@ class MainActivity : AppCompatActivity() {
 
     private val bufferTimeoutRunnable = Runnable {
         val vod = currentVod ?: return@Runnable
-        if (vod.isDirectStream && recoverDirectStream(vod, reason = "缓冲超时")) {
+        if (vod.isDirectStream && autoSwitchEnabled && recoverDirectStream(vod, reason = "缓冲超时")) {
             return@Runnable
         }
         AppLog.w(TAG, "原生播放缓冲超时: ${vod.name}")
@@ -443,6 +452,7 @@ class MainActivity : AppCompatActivity() {
         nativeSubtitleEnabled = prefs.getInt(KEY_NATIVE_SUBTITLE_ENABLED, 1) != 0
         resizeModeIndex = prefs.getInt(KEY_RESIZE_MODE, 0).coerceIn(0, RESIZE_MODES.lastIndex)
         invertUpDown = prefs.getBoolean(KEY_INVERT_UP_DOWN, false)
+        autoSwitchEnabled = prefs.getBoolean("auto_switch_line", true)
         binding.nativePlayerView.resizeMode = RESIZE_MODES[resizeModeIndex]
         configureCinemaSubtitles()
         applySubtitlePreference()
@@ -1396,22 +1406,56 @@ $scriptTags
             isCurrent = false,
             level = -103
         )
+        val speedTestItem = if (curVod != null && curVod.backupUrls.size > 1) {
+            HzItem(
+                name = "⚡ 测速优选线路",
+                action = "__SPEED_TEST_LINES__",
+                isCurrent = false,
+                level = -104
+            )
+        } else null
+        val autoSwitchItem = HzItem(
+            name = if (autoSwitchEnabled) "卡顿自动切源：开" else "卡顿自动切源：关",
+            action = "__TOGGLE_AUTO_SWITCH__",
+            isCurrent = autoSwitchEnabled,
+            level = -105
+        )
+        val qrUploadItem = HzItem(
+            name = "📱 扫码传源",
+            action = "__LAN_QR_UPLOAD__",
+            isCurrent = false,
+            level = -106
+        )
+        val bootItem = HzItem(
+            name = if (BootReceiver.isEnabled(this)) "开机自启：开" else "开机自启：关",
+            action = "__TOGGLE_BOOT_START__",
+            isCurrent = BootReceiver.isEnabled(this),
+            level = -107
+        )
         val m3uItem = HzItem(
             name = "频道源订阅 (M3U)",
             action = "__MANAGE_M3U_SOURCE__",
             isCurrent = false,
-            level = -104
+            level = -108
         )
         val refreshItem = HzItem(
             name = "刷新频道源",
             action = "__REFRESH_PUBLIC_SOURCES__",
             isCurrent = false,
-            level = -105
+            level = -109
         )
-        val extraItems = if (curVod != null) {
-            listOf(favItem, aspectItem, invertItem, cleanupItem, subItem, m3uItem, refreshItem)
-        } else {
-            listOf(aspectItem, invertItem, cleanupItem, subItem, m3uItem, refreshItem)
+        val extraItems = buildList {
+            if (curVod != null) add(favItem)
+            if (speedTestItem != null) add(speedTestItem)
+            add(autoSwitchItem)
+            add(aspectItem)
+            add(invertItem)
+            add(qrUploadItem)
+            add(bootItem)
+            add(cleanupItem)
+            add(subItem)
+            add(m3uItem)
+            add(refreshItem)
         }
         val items = baseItems + extraItems
         val currentIdx = if (baseItems.isNotEmpty()) provider.currentQualityIndex(baseItems) else 0
@@ -1424,6 +1468,10 @@ $scriptTags
                 "__CYCLE_ASPECT_RATIO__" -> cycleAspectRatio()
                 "__TOGGLE_INVERT_UP_DOWN__" -> toggleInvertUpDown()
                 "__TOGGLE_SUBTITLE__" -> toggleNativeSubtitles()
+                "__SPEED_TEST_LINES__" -> runSpeedTestForCurrentChannel()
+                "__TOGGLE_AUTO_SWITCH__" -> toggleAutoSwitchLine()
+                "__LAN_QR_UPLOAD__" -> showLanQrUploadDialog()
+                "__TOGGLE_BOOT_START__" -> toggleBootAutoStart()
                 "__MANAGE_M3U_SOURCE__" -> showChannelM3uSourceDialog()
                 "__REFRESH_PUBLIC_SOURCES__" -> refreshPublicSourcesAsync()
                 else -> provider.switchTo(item) { AppLog.i(TAG, "切换画质/线路：${item.name}") }
@@ -1669,6 +1717,7 @@ $scriptTags
         if (binding.osdBar.visibility != View.VISIBLE) {
             binding.osdBar.alpha = 0f
             binding.osdBar.visibility = View.VISIBLE
+        refreshOsdEpg(vod)
             binding.osdBar.animate().alpha(1f).setDuration(180L).start()
         }
         mainHandler.postDelayed(hideOsdRunnable, 3400L)
@@ -1860,6 +1909,9 @@ $scriptTags
     }
 
     override fun onDestroy() {
+        lanM3uServer?.stop()
+        lanM3uServer = null
+        epgFetchJob?.cancel()
         activityScope.cancel()
         mainHandler.removeCallbacks(switchChannelRunnable)
         mainHandler.removeCallbacks(sniffTimeoutRunnable)
@@ -1874,5 +1926,155 @@ $scriptTags
         exoPlayer?.release()
         exoPlayer = null
         super.onDestroy()
+    }
+
+    // ==================== v1.2.0: EPG / 多线测速 / 开机自启 / 局域网扫码传源 ====================
+
+    private fun refreshOsdEpg(vod: Vod) {
+        epgFetchJob?.cancel()
+        binding.osdEpgContainer.visibility = View.GONE
+        val targetUrl = vod.url
+        epgFetchJob = lifecycleScope.launch {
+            val snap = withContext(Dispatchers.IO) {
+                EpgRepository.fetchSnapshotSync(vod.name)
+            }
+            if (currentVod?.url != targetUrl) return@launch
+            if (snap != null) {
+                binding.osdEpgNow.text = "正在播出：${snap.current.title} (${snap.current.start}-${snap.current.end})"
+                binding.osdEpgNext.text = snap.next?.let { "下一档：${it.title} (${it.start})" } ?: ""
+                binding.osdEpgProgress.progress = snap.progressPercent
+                binding.osdEpgContainer.visibility = View.VISIBLE
+            } else {
+                binding.osdEpgContainer.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun toggleAutoSwitchLine() {
+        autoSwitchEnabled = !autoSwitchEnabled
+        getSharedPreferences("livetelly_prefs", MODE_PRIVATE)
+            .edit()
+            .putBoolean("auto_switch_line", autoSwitchEnabled)
+            .apply()
+        val label = if (autoSwitchEnabled) "卡顿自动切源：已开启" else "卡顿自动切源：已关闭"
+        Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun toggleBootAutoStart() {
+        val next = !BootReceiver.isEnabled(this)
+        BootReceiver.setEnabled(this, next)
+        val label = if (next) "开机自启：已开启（重启电视后自动进入视界频道）" else "开机自启：已关闭"
+        Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun runSpeedTestForCurrentChannel() {
+        val vod = currentVod ?: return
+        val urls = vod.backupUrls
+        if (urls.size <= 1) {
+            Toast.makeText(this, "当前频道仅有 1 条线路", Toast.LENGTH_SHORT).show()
+            return
+        }
+        Toast.makeText(this, "正在并发测速 ${urls.size} 条线路...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val results = StreamSpeedTester.probeAll(urls, vod.urlUserAgents, vod.urlReferers)
+            if (currentVod?.url != vod.url) return@launch
+            val best = results.firstOrNull { it.reachable }
+            if (best == null) {
+                Toast.makeText(this@MainActivity, "测速完成：暂未检测到更快可用线路", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            if (best.index == currentDirectLineIndex) {
+                Toast.makeText(this@MainActivity, "当前已是最佳线路：线路 ${best.index + 1}（${best.latencyMs}ms）", Toast.LENGTH_SHORT).show()
+            } else {
+                currentDirectLineIndex = best.index
+                val targetUrl = urls[best.index]
+                val ua = vod.urlUserAgents[targetUrl] ?: currentDirectUserAgent
+                val ref = vod.urlReferers[targetUrl] ?: currentDirectReferer
+                shownBadgeForGen = -1
+                Toast.makeText(this@MainActivity, "已优选最快线路：线路 ${best.index + 1}（${best.latencyMs}ms）", Toast.LENGTH_SHORT).show()
+                playNativeStream(
+                    streamUrl = targetUrl,
+                    referer = ref,
+                    origin = currentDirectOrigin,
+                    userAgent = ua
+                )
+            }
+        }
+    }
+
+    private fun showLanQrUploadDialog() {
+        lanM3uServer?.stop()
+        val server = LanM3uServer(
+            preferredPort = 8989,
+            onUrlSubmitted = { url ->
+                runOnUiThread {
+                    IptvSourceRepository.setCustomM3uUrl(this, url)
+                    Toast.makeText(this, "已收到手机推送的 M3U 订阅，正在刷新...", Toast.LENGTH_SHORT).show()
+                    refreshPublicSourcesAsync()
+                }
+            },
+            onM3uContentSubmitted = { rawM3u ->
+                runOnUiThread {
+                    IptvSourceRepository.saveUploadedM3uContent(this, rawM3u)
+                    Toast.makeText(this, "已收到手机上传的 M3U 文件，正在刷新...", Toast.LENGTH_SHORT).show()
+                    refreshPublicSourcesAsync()
+                }
+            },
+            onResetRequested = {
+                runOnUiThread {
+                    IptvSourceRepository.setCustomM3uUrl(this, "")
+                    Toast.makeText(this, "已恢复内置精选源，正在刷新...", Toast.LENGTH_SHORT).show()
+                    refreshPublicSourcesAsync()
+                }
+            }
+        )
+        val port = runCatching { server.start() }.getOrDefault(-1)
+        if (port <= 0) {
+            Toast.makeText(this, "局域网服务启动失败", Toast.LENGTH_SHORT).show()
+            return
+        }
+        lanM3uServer = server
+        val lanIp = LanM3uServer.findLanIpv4()
+        val accessUrl = "http://$lanIp:$port"
+
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            setPadding(48, 36, 48, 24)
+        }
+        val qrBitmap = QrCodeGenerator.createBitmap(accessUrl, 360)
+        if (qrBitmap != null) {
+            val iv = android.widget.ImageView(this).apply {
+                setImageBitmap(qrBitmap)
+                layoutParams = android.widget.LinearLayout.LayoutParams(360, 360)
+            }
+            container.addView(iv)
+        }
+        val urlTv = android.widget.TextView(this).apply {
+            text = accessUrl
+            textSize = 18f
+            setTextColor(android.graphics.Color.parseColor("#38BDF8"))
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, 24, 0, 8)
+        }
+        val hintTv = android.widget.TextView(this).apply {
+            text = "手机与电视连接同一 Wi-Fi，扫码或浏览器打开上方地址即可推送 M3U 链接或上传本地 .m3u 文件"
+            textSize = 13f
+            setTextColor(android.graphics.Color.parseColor("#CBD5E1"))
+            gravity = android.view.Gravity.CENTER
+        }
+        container.addView(urlTv)
+        container.addView(hintTv)
+
+        val dlg = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("📱 局域网扫码传源")
+            .setView(container)
+            .setNegativeButton("关闭") { d, _ -> d.dismiss() }
+            .create()
+        dlg.setOnDismissListener {
+            lanM3uServer?.stop()
+            lanM3uServer = null
+        }
+        dlg.show()
     }
 }

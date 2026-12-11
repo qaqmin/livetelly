@@ -18,6 +18,7 @@ object IptvSourceRepository {
     private const val TAG = "IptvSourceRepository"
     private const val PREF_NAME = "btelly_channel_source"
     private const val KEY_CUSTOM_M3U_URL = "custom_m3u_url"
+    private const val LOCAL_UPLOADED_SENTINEL = "local://uploaded.m3u"
 
     private const val CACHE_FILE_DEFAULT = "btelly_v422_default.m3u"
     private const val CACHE_FILE_CUSTOM = "btelly_v422_custom.m3u"
@@ -120,6 +121,17 @@ object IptvSourceRepository {
         clearCache(context)
     }
 
+    fun saveUploadedM3uContent(context: Context, rawM3u: String) {
+        val cleaned = rawM3u.trim()
+        if (cleaned.isEmpty()) return
+        context.applicationContext
+            .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_CUSTOM_M3U_URL, LOCAL_UPLOADED_SENTINEL)
+            .apply()
+        runCatching { File(context.filesDir, CACHE_FILE_CUSTOM).writeText(cleaned) }
+    }
+
     fun clearCache(context: Context) {
         runCatching { File(context.filesDir, CACHE_FILE_DEFAULT).delete() }
         runCatching { File(context.filesDir, CACHE_FILE_CUSTOM).delete() }
@@ -147,6 +159,10 @@ object IptvSourceRepository {
 
     private fun loadCustomSubscription(context: Context, customUrl: String, forceRefresh: Boolean): List<Live> {
         val cacheFile = File(context.filesDir, CACHE_FILE_CUSTOM)
+        if (customUrl == LOCAL_UPLOADED_SENTINEL) {
+            val localRaw = runCatching { if (cacheFile.exists()) cacheFile.readText() else "" }.getOrDefault("")
+            return if (localRaw.isBlank()) emptyList() else buildLiveGroups(IptvM3uParser.parse(localRaw))
+        }
         val cached = if (!forceRefresh && cacheFile.exists() &&
             System.currentTimeMillis() - cacheFile.lastModified() < CACHE_TTL_MS
         ) {

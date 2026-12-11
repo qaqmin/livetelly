@@ -27,3 +27,4 @@
 -dontwarn javax.annotation.**
 -dontwarn kotlin.Unit
 -keep class com.livetelly.tv.feature.marmot.iptv.IptvCacheStore$CachePayload { *; }
+-keep class com.livetelly.tv.feature.marmot.epg.** { *; }
