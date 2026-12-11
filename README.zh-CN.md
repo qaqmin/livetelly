@@ -78,6 +78,12 @@
 
 ---
 
+## 🆕 v1.5.2 — 根治硬解花屏绿屏与解码异常自动恢复
+
+> - **修复 TS/HLS 帧边界切分**：为 `DefaultHlsExtractorFactory` 与 `DefaultExtractorsFactory` 注入 `FLAG_DETECT_ACCESS_UNITS | FLAG_ALLOW_NON_IDR_KEYFRAMES`，彻底解决全志 `cedarc`（`OMX.allwinner.video.decoder.avc`）因多 Slice / 隔行场切分异常导致的花屏、绿屏问题（当贝 DBBOX-A2 实测 `CCTV-13` 报错从 `184 次/3秒` 降至 `0`）。
+> - **解码器健康看门狗 (`AnalyticsListener`)**：实时监测连续异常丢帧与 `onVideoCodecError`，异常时自动重建解码器或降级至软解兼容模式（`c2.android.avc.decoder`）。
+> - **发布产物**：`LiveTelly-v1.5.2-release.apk`（`3.5 MB`，SHA-256：`c01d790dc191d209da03cda94b32e3c9cc89921cd2ce46138d95c6fa64b23642`）。
+
 ## 🆕 v1.5.1 — 真机实测 EPG 源高可用修复与全功能实机验证
 
 > - **EPG 源优先级与强制重试修复 (`EpgRepository`)**：针对当贝盒子真机实测中 `112114.xyz` 超时的问题，优先切换至高速稳定的 `epg.51zmt.top` 接口作为主源并保留多源兜底；自动清理节目名尾部的 `--免费使用` 水印；手动触发 `GUIDE` / 今日节目单时强制穿透失败冷却期。

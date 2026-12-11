@@ -78,6 +78,12 @@ Of course, it is entirely voluntary — please don't feel any pressure. If you f
 
 ---
 
+## 🆕 v1.5.2 — Hardware H.264 Green-Screen Fix & Decoder Recovery Watchdog
+
+> - **TS/HLS Frame Boundary Fix**: Enabled `FLAG_DETECT_ACCESS_UNITS | FLAG_ALLOW_NON_IDR_KEYFRAMES` in `DefaultHlsExtractorFactory` & `DefaultExtractorsFactory`, eliminating Allwinner `cedarc` H.264 slice/field corruption and green-screen artifacts.
+> - **Auto-Fallback Decoder Watchdog**: Added `AnalyticsListener` dropped-frame & codec-error recovery to automatically reset or fall back to software decoding (`c2.android.avc.decoder`) on problematic streams.
+> - **Release Artifact**: `LiveTelly-v1.5.2-release.apk` (`3.5 MB`, SHA-256 `c01d790dc191d209da03cda94b32e3c9cc89921cd2ce46138d95c6fa64b23642`).
+
 ## 🆕 v1.5.1 — Real-Device EPG Reliability Fix & Full TV-Box Verification
 
 > - **Fast EPG Failover & Clean Titles**: Prioritized `epg.51zmt.top:8001/api/diyp/` as the primary EPG source, stripped noisy `--免费使用` title suffixes, and bypassed failure cooldowns on explicit `GUIDE` / schedule lookups.

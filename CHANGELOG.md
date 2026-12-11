@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.5.2 (2026-12-11)
+- **Fix Corrupted / Green Screen on Hardware H.264 Decoders (`MainActivity`)**: Enabled `DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS | FLAG_ALLOW_NON_IDR_KEYFRAMES` on both `DefaultHlsExtractorFactory` and `DefaultExtractorsFactory`, fixing frame-boundary splitting errors (`H264CheckNewFrame: bDecSecondFieldError=1 / the first slice of the frame is not 0`) on Allwinner `cedarc` (`OMX.allwinner.video.decoder.avc`) that caused macroblocking and green-screen artifacts on long-running live channels (Dangbei DBBOX-A2 verified: `cedarc` errors dropped from `184 / 3s` to `0 / 15s` on CCTV-13).
+- **Decoder Health & Auto-Fallback Watchdog (`AnalyticsListener`)**: Added live video decoder tracking (`onVideoDecoderInitialized`), a 6-second dropped-frame spike monitor (`onDroppedVideoFrames`), and `onVideoCodecError` recovery that automatically resets the decoder or switches to software compatibility mode (`c2.android.avc.decoder`) when abnormal decoding occurs.
+- **Release Artifact**: `LiveTelly-v1.5.2-release.apk` (`3.5 MB`, SHA-256 `c01d790dc191d209da03cda94b32e3c9cc89921cd2ce46138d95c6fa64b23642`).
+
 ## v1.5.1 (2026-12-11)
 - **Real-Device EPG Reliability Fix (`EpgRepository`)**: Prioritized the fast `epg.51zmt.top:8001/api/diyp/` endpoint ahead of `diyp.112114.xyz` / `epg.112114.xyz` (which timed out during Dangbei DBBOX-A2 live testing), stripped trailing `--免费使用` suffix watermarks from EPG program titles, and added `forceRetry = true` for explicit `KEYCODE_GUIDE` / **📅 今日节目单 / 回看** requests so stale failure cooldowns never block manual lookups.
 - **Full Real-Device Verification (Dangbei DBBOX-A2)**: Verified hardware H.264 playback, dual-column drawer, `KEYCODE_GUIDE` full-day EPG schedule, group pin/hide manager, `:8989` LAN phone console (`/`, `/api/groups`, `/api/backup`, `/api/remote`), and About & Update signature integrity (`✓ 官方正版签名校验通过`) with zero crashes.
