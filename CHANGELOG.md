@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.7.1 (2026-12-11)
+- **手机 `:8989` 控制台「搜片推电视」Release 混淆修复 (`proguard-rules.pro`)**:
+  - 在 R8 混淆规则中保留 `LanM3uServer$RemoteCinemaItem` 及 `LanM3uServer` 全部嵌套 DTO，修复 Release 包经 R8 混淆后 `/api/cinema/search` 返回 JSON 字段名被压缩为 `a~f` 导致手机端无法显示影片标题与推送播放的问题（实机测试发现并即时修复）。
+- **Release Artifact**: `LiveTelly-v1.7.1-release.apk` (`3.56 MB`, SHA-256 `4c354862ead754e7c2a3cbf89406bb70485b8c6b241bcec9344d93c4a30f9fdc`).
+
 ## v1.7.0 (2026-12-11)
 - **视界影院 2.0 (`VodHistoryStore`, `MainActivity`)**:
   - **🕒 最近观看 / 追剧历史**：新增「🕒 最近观看」独立分类标签，自动记录最近播放的 20 部影片/剧集（自动去重置顶），一键接着上次继续看。

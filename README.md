@@ -78,6 +78,11 @@ Of course, it is entirely voluntary — please don't feel any pressure. If you f
 
 ---
 
+## 🆕 v1.7.1 — Fix R8 Obfuscation on Mobile `:8989` Cinema Search & Push
+
+> - **Release ProGuard Fix**: Added `LanM3uServer$RemoteCinemaItem` (and all `LanM3uServer` nested DTOs) to `proguard-rules.pro` so `/api/cinema/search` and `/api/cinema/play` preserve full JSON field names in R8-minified release APKs.
+> - **Release Artifact**: `LiveTelly-v1.7.1-release.apk` (`3.56 MB`, SHA-256 `4c354862ead754e7c2a3cbf89406bb70485b8c6b241bcec9344d93c4a30f9fdc`).
+
 ## 🆕 v1.7.0 — Cinema 2.0 (History, Auto-Next, Speed), Mobile Cinema Push & Per-Channel Soft-Decode Memory
 
 > - **Cinema 2.0**: Added **🕒 最近观看** (recent watch history), auto-next episode playback + `↑/↓` episode switching, and `1.0x / 1.25x / 1.5x / 2.0x` playback speed in MENU.

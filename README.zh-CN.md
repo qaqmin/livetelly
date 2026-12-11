@@ -78,6 +78,11 @@
 
 ---
 
+## 🆕 v1.7.1 — 修复手机 `:8989` 搜片推电视 Release 混淆问题
+
+> - **R8 混淆修复 (`proguard-rules.pro`)**：保留 `LanM3uServer$RemoteCinemaItem` 等全部局域网控制台 DTO 字段名，修复 Release 包 `/api/cinema/search` 返回字段被混淆为 `a~f` 的实机问题。
+> - **发布产物**：`LiveTelly-v1.7.1-release.apk`（`3.56 MB`，SHA-256：`4c354862ead754e7c2a3cbf89406bb70485b8c6b241bcec9344d93c4a30f9fdc`）。
+
 ## 🆕 v1.7.0 — 视界影院 2.0（追剧历史 / 自动连播 / 倍速）、手机搜片推电视与按频道记忆软解
 
 > - **视界影院 2.0 (`VodHistoryStore`)**：新增 **🕒 最近观看** 分类、选集播完自动连播下一集、播放中 `↑/↓` 切集，以及点播 `MENU` **⏩ 播放倍速**（`1.0x / 1.25x / 1.5x / 2.0x`）。
