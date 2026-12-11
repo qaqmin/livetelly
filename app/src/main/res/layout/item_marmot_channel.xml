@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="2dp"
+    android:layout_marginBottom="3dp"
     android:background="@drawable/bg_marmot_channel_item"
     android:clickable="true"
     android:descendantFocusability="blocksDescendants"
@@ -10,14 +10,25 @@
     android:focusableInTouchMode="true"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="10dp">
+    android:paddingStart="12dp"
+    android:paddingTop="11dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="11dp">
+
+    <TextView
+        android:id="@+id/channel_index"
+        android:layout_width="28dp"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:textColor="#64748B"
+        android:textSize="13sp" />
 
     <TextView
         android:id="@+id/playing_mark"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="▶ "
-        android:textColor="#00FF00"
+        android:textColor="#38BDF8"
         android:textSize="14sp"
         android:visibility="gone" />
 
@@ -29,13 +40,13 @@
         android:ellipsize="end"
         android:gravity="center_vertical"
         android:maxLines="1"
-        android:textColor="@android:color/white"
+        android:textColor="#F8FAFC"
         android:textSize="16sp" />
 
     <ImageView
         android:id="@+id/favorite_icon"
-        android:layout_width="24dp"
-        android:layout_height="24dp"
+        android:layout_width="20dp"
+        android:layout_height="20dp"
         android:layout_marginStart="8dp"
         android:clickable="false"
         android:contentDescription="@null"

@@ -68,7 +68,12 @@ import com.livetelly.tv.feature.marmot.domain.MarmotModels.Live
 import com.livetelly.tv.feature.marmot.domain.MarmotModels.Vod
 import com.livetelly.tv.feature.marmot.iptv.ChannelHealthFilter
 import com.livetelly.tv.feature.marmot.iptv.FavoriteChannelStore
+import com.livetelly.tv.feature.marmot.iptv.ChannelNumberIndex
+import com.livetelly.tv.feature.marmot.iptv.IptvCacheStore
 import com.livetelly.tv.feature.marmot.iptv.IptvSourceRepository
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.livetelly.tv.feature.marmot.platform.LivePlatformRegistry
 import com.livetelly.tv.core.ui.system.ViewUtils
 import com.livetelly.tv.feature.marmot.quality.CctvQualityProvider
@@ -102,6 +107,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private val prefs by lazy { getSharedPreferences("livetelly_prefs", Context.MODE_PRIVATE) }
     private var resizeModeIndex = 0
+    private var invertUpDown = false
+    private var lastVideoResBadge: String = ""
+    private var lastVideoCodecBadge: String = ""
+    private val numberZapBuffer = StringBuilder()
+    private val clockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
     companion object {
         private const val TAG = "MarmotLiveActivity"
@@ -126,6 +136,7 @@ class MainActivity : AppCompatActivity() {
         private const val BUFFER_TIMEOUT_MS = 9_000L
 
         private const val KEY_RESIZE_MODE = "livetelly_resize_mode"
+        private const val KEY_INVERT_UP_DOWN = "livetelly_invert_up_down"
         private val RESIZE_MODES = intArrayOf(
             AspectRatioFrameLayout.RESIZE_MODE_FIT,
             AspectRatioFrameLayout.RESIZE_MODE_FILL,
@@ -193,7 +204,7 @@ class MainActivity : AppCompatActivity() {
             AppLog.w(TAG, "CCTV 原生流嗅探超时 (${vod.name})，自动切换纯净系统 WebView 播放官方页")
             fallbackCctvToSystemWebView(cid)
         } else {
-            binding.progressBar.visibility = View.GONE
+            hideBufferingIndicator()
             Toast.makeText(this, "当前频道加载超时，按方向键切台或重试", Toast.LENGTH_SHORT).show()
         }
     }
@@ -299,16 +310,21 @@ class MainActivity : AppCompatActivity() {
         initSnifferWebView()
         setupChannelMenu()
         setupQualityMenu()
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                handleBackAction()
+            }
+        })
         setupMenuDismiss()
     }
 
     private fun initNativePlayer() {
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                /* minBufferMs = */ 5_000,
-                /* maxBufferMs = */ 25_000,
-                /* bufferForPlaybackMs = */ 1_200,
-                /* bufferForPlaybackAfterRebufferMs = */ 2_000
+                /* minBufferMs = */ 4_000,
+                /* maxBufferMs = */ 20_000,
+                /* bufferForPlaybackMs = */ 800,
+                /* bufferForPlaybackAfterRebufferMs = */ 1_500
             )
             .build()
 
@@ -322,7 +338,7 @@ class MainActivity : AppCompatActivity() {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 when (playbackState) {
                     Player.STATE_BUFFERING -> {
-                        binding.progressBar.visibility = View.VISIBLE
+                        showBufferingIndicator(currentVod?.name)
                         mainHandler.removeCallbacks(bufferTimeoutRunnable)
         mainHandler.removeCallbacks(noVideoWatchdogRunnable)
                         mainHandler.postDelayed(bufferTimeoutRunnable, BUFFER_TIMEOUT_MS)
@@ -330,7 +346,7 @@ class MainActivity : AppCompatActivity() {
                     Player.STATE_READY -> {
                         mainHandler.removeCallbacks(bufferTimeoutRunnable)
                         mainHandler.removeCallbacks(noVideoWatchdogRunnable)
-                        binding.progressBar.visibility = View.GONE
+                        hideBufferingIndicator()
                         hideVideoCover()
                         if (!hasVideoFrame) {
                             mainHandler.postDelayed(noVideoWatchdogRunnable, 5_000L)
@@ -361,7 +377,7 @@ class MainActivity : AppCompatActivity() {
                 hasVideoFrame = true
                 consecutiveAutoSkipCount = 0
                 mainHandler.removeCallbacks(noVideoWatchdogRunnable)
-                binding.progressBar.visibility = View.GONE
+                hideBufferingIndicator()
                 hideVideoCover()
                 AppLog.i(TAG, "原生视频首帧渲染完成 (${currentVod?.name})")
             }
@@ -372,14 +388,17 @@ class MainActivity : AppCompatActivity() {
                     val vod = currentVod
                     if (vod != null && shownBadgeForGen != activePlayGeneration) {
                         shownBadgeForGen = activePlayGeneration
-                        val badge = formatResolutionBadge(videoSize.height)
-                        val totalLines = vod.backupUrls.size
-                        val label = if (totalLines > 1) {
-                            "${vod.name} · $badge · 线路 ${currentDirectLineIndex + 1}/$totalLines"
-                        } else {
-                            "${vod.name} · $badge"
+                        lastVideoResBadge = formatResolutionBadge(videoSize.height)
+                        val fmt = exoPlayer?.videoFormat
+                        val codec = when {
+                            fmt?.sampleMimeType?.contains("hevc", true) == true -> "HEVC"
+                            fmt?.sampleMimeType?.contains("av01", true) == true -> "AV1"
+                            fmt?.sampleMimeType?.contains("avc", true) == true -> "H.264"
+                            else -> "硬解"
                         }
-                        showLiveName(label)
+                        val fps = fmt?.frameRate?.takeIf { it > 1f }?.let { " · ${it.toInt()}fps" }.orEmpty()
+                        lastVideoCodecBadge = "$codec$fps"
+                        showCinemaOsd(vod)
                     }
                 }
             }
@@ -409,7 +428,7 @@ class MainActivity : AppCompatActivity() {
                     fallbackCctvToSystemWebView(cctvId)
                     return
                 }
-                binding.progressBar.visibility = View.GONE
+                hideBufferingIndicator()
                 Toast.makeText(
                     this@MainActivity,
                     "线路不可用（${error.errorCodeName}），按上下键切台或按菜单键换线",
@@ -423,6 +442,7 @@ class MainActivity : AppCompatActivity() {
         binding.nativePlayerView.keepScreenOn = true
         nativeSubtitleEnabled = prefs.getInt(KEY_NATIVE_SUBTITLE_ENABLED, 1) != 0
         resizeModeIndex = prefs.getInt(KEY_RESIZE_MODE, 0).coerceIn(0, RESIZE_MODES.lastIndex)
+        invertUpDown = prefs.getBoolean(KEY_INVERT_UP_DOWN, false)
         binding.nativePlayerView.resizeMode = RESIZE_MODES[resizeModeIndex]
         configureCinemaSubtitles()
         applySubtitlePreference()
@@ -583,9 +603,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun initData() {
         activityScope.launch {
-            withContext(Dispatchers.IO) {
-                runCatching { MarmotCloudUpdate.checkAndUpdateRes(this@MainActivity) }
-            }
             favoriteUrls.clear()
             favoriteUrls.addAll(FavoriteChannelStore.load(this@MainActivity))
             val loaded = withContext(Dispatchers.IO) { MarmotLiveData.load(this@MainActivity) }
@@ -617,6 +634,21 @@ class MainActivity : AppCompatActivity() {
                 provinces.add(Live(tag = "cctv", name = "综合直播", index = 0, vods = fallbackVods))
             }
 
+            // 1.5 秒开本地 M3U/直连快照缓存（0ms 网络等待即可浏览 500+ 频道并恢复上次频道）
+            val customM3uUrl = IptvSourceRepository.getCustomM3uUrl(this@MainActivity)
+            val cachedSnapshot = withContext(Dispatchers.IO) {
+                IptvCacheStore.loadFresh(this@MainActivity, customM3uUrl)
+            }
+            if (cachedSnapshot != null) {
+                val (cachedDirect, cachedPublic) = cachedSnapshot
+                val officialExisting = provinces.toList()
+                provinces.clear()
+                if (cachedDirect.isNotEmpty()) provinces.addAll(cachedDirect)
+                provinces.addAll(officialExisting)
+                if (cachedPublic.isNotEmpty()) provinces.addAll(cachedPublic)
+                AppLog.i(TAG, "秒开本地频道缓存：直连 ${cachedDirect.size} 组，M3U ${cachedPublic.size} 组")
+            }
+
             syncFavoritesGroup()
 
             val lastUrl = prefs.getString(KEY_LAST_CHANNEL_URL, null)
@@ -629,9 +661,13 @@ class MainActivity : AppCompatActivity() {
             }
 
             playCurrent()
-            Toast.makeText(this@MainActivity, "原生硬解已启用 · OK 选台 / MENU 换线或收藏", Toast.LENGTH_SHORT).show()
 
-            // 2. 后台异步拉取官方直连平台（虎牙一起看/二次元/热门）+ 开源公开/自定义 M3U 源
+            // 后台静默检查云端频道表更新（不再阻塞冷启动首帧）
+            activityScope.launch(Dispatchers.IO) {
+                runCatching { MarmotCloudUpdate.checkAndUpdateRes(this@MainActivity) }
+            }
+
+            // 2. 后台异步拉取官方直连平台（虎牙一起看/二次元/热门）+ 开源公开/自定义 M3U 源并刷新本地缓存
             val (directGroups, publicGroups) = withContext(Dispatchers.IO) {
                 val direct = runCatching { LivePlatformRegistry.loadAllDirectGroups(this@MainActivity) }
                     .onFailure { AppLog.w(TAG, "加载官方直连平台失败: ${it.message}") }
@@ -639,10 +675,15 @@ class MainActivity : AppCompatActivity() {
                 val iptv = runCatching { IptvSourceRepository.loadPublicGroups(this@MainActivity) }
                     .onFailure { AppLog.w(TAG, "加载公开 IPTV 源失败: ${it.message}") }
                     .getOrDefault(emptyList())
+                if (direct.isNotEmpty() || iptv.isNotEmpty()) {
+                    IptvCacheStore.save(this@MainActivity, customM3uUrl, direct, iptv)
+                }
                 direct to iptv
             }
             if ((directGroups.isNotEmpty() || publicGroups.isNotEmpty()) && !isFinishing && !isDestroyed) {
-                val officialExisting = provinces.filter { it.tag != TAG_FAVORITES }
+                val officialExisting = provinces.filter {
+                    it.tag != TAG_FAVORITES && !it.tag.startsWith("iptv_") && !it.tag.startsWith("platform_")
+                }
                 provinces.clear()
                 if (directGroups.isNotEmpty()) {
                     provinces.addAll(directGroups)
@@ -828,14 +869,16 @@ class MainActivity : AppCompatActivity() {
         val gen = ++activePlayGeneration
         sniffResolvedForGen = -1
         shownBadgeForGen = -1
+        lastVideoResBadge = ""
+        lastVideoCodecBadge = ""
         currentDirectLineIndex = 0
         currentDirectReferer = null
         currentDirectOrigin = null
         currentDirectUserAgent = null
         exitSystemWebFallback()
 
-        binding.progressBar.visibility = View.VISIBLE
-        showLiveName(vod.name)
+        showBufferingIndicator(currentVod?.name)
+        showCinemaOsd(vod)
         prefs.edit().putString(KEY_LAST_CHANNEL_URL, vod.url).apply()
 
         if (LivePlatformRegistry.isPlatformUrl(vod.url)) {
@@ -864,7 +907,7 @@ class MainActivity : AppCompatActivity() {
                     AppLog.w(TAG, "官方直连解析未命中，回退原 M3U 线路: ${vod.name} url=${targetUrl.take(90)}")
                     playNativeStream(targetUrl, referer = vod.urlReferers[targetUrl], origin = null, userAgent = vod.urlUserAgents[targetUrl])
                 } else {
-                    binding.progressBar.visibility = View.GONE
+                    hideBufferingIndicator()
                     Toast.makeText(this@MainActivity, "该直播间已下播或暂不可用，请切换其他频道", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -937,7 +980,7 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(bufferTimeoutRunnable)
         mainHandler.removeCallbacks(noVideoWatchdogRunnable)
         mainHandler.postDelayed(bufferTimeoutRunnable, BUFFER_TIMEOUT_MS)
-        binding.progressBar.visibility = View.VISIBLE
+        showBufferingIndicator(currentVod?.name)
 
         player.stop()
         player.setMediaSource(mediaSource)
@@ -962,7 +1005,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun autoSkipBrokenChannel(brokenVod: Vod): Boolean {
         if (consecutiveAutoSkipCount >= maxConsecutiveAutoSkips) {
-            binding.progressBar.visibility = View.GONE
+            hideBufferingIndicator()
             Toast.makeText(this, "「${brokenVod.name}」线路已失效，请按方向键切换其他频道", Toast.LENGTH_SHORT).show()
             return false
         }
@@ -1009,7 +1052,7 @@ class MainActivity : AppCompatActivity() {
         val gen = activePlayGeneration
         if (LivePlatformRegistry.isPlatformUrl(vod.url)) {
             AppLog.i(TAG, "官方直连流异常 ($reason)，第 $autoRecoverAttempts 次自动重新签发并续播: ${vod.name}")
-            binding.progressBar.visibility = View.VISIBLE
+            showBufferingIndicator(currentVod?.name)
             showLiveName("${vod.name} · 自动重连中")
             val httpFallbacks = (listOf(vod.url) + vod.backupUrls)
                 .filter { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
@@ -1034,7 +1077,7 @@ class MainActivity : AppCompatActivity() {
                     val firstHttp = httpFallbacks.first()
                     playNativeStream(firstHttp, referer = null, origin = null, userAgent = vod.urlUserAgents[firstHttp])
                 } else {
-                    binding.progressBar.visibility = View.GONE
+                    hideBufferingIndicator()
                     Toast.makeText(this@MainActivity, "该直播间已下播或暂不可用，请切换其他频道", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -1168,7 +1211,7 @@ class MainActivity : AppCompatActivity() {
         exoPlayer?.stop()
         usingSystemWebFallback = true
         snifferWebView?.settings?.blockNetworkImage = false
-        binding.progressBar.visibility = View.GONE
+        hideBufferingIndicator()
         binding.nativePlayerView.visibility = View.GONE
         binding.webviewWrapper.apply {
             alpha = 1f
@@ -1257,6 +1300,7 @@ $scriptTags
 
     private val groupAdapter = com.livetelly.tv.ui.adapter.GroupAdapter { index, live ->
         currentProvinceIndex = index
+        binding.drawerChannelHeader.text = "${live.name} · ${live.vods.size}"
         channelAdapter.currentPlayingUrl = currentVod?.url
         channelAdapter.submitList(live.vods)
     }
@@ -1278,6 +1322,9 @@ $scriptTags
             return
         }
         isChannelMenuShowing = true
+        hideCinemaOsd()
+        binding.drawerGroupHeader.text = "视界频道 · ${provinces.size} 组"
+        binding.bufferingPill.alpha = 0f
         binding.menuContainer.visibility = View.VISIBLE
         currentVod?.let { currentProvinceIndex = it.tagIndex.coerceIn(0, provinces.lastIndex) }
         groupAdapter.currentSelected = currentProvinceIndex
@@ -1286,6 +1333,7 @@ $scriptTags
         }
         if (currentProvinceIndex < provinces.size) {
             val live = provinces[currentProvinceIndex]
+            binding.drawerChannelHeader.text = "${live.name} · ${live.vods.size}"
             channelAdapter.currentPlayingUrl = currentVod?.url
             channelAdapter.submitList(live.vods) {
                 binding.channelList.post {
@@ -1302,6 +1350,7 @@ $scriptTags
     private fun hideChannelMenu() {
         isChannelMenuShowing = false
         binding.menuContainer.visibility = View.GONE
+        binding.bufferingPill.alpha = 1f
     }
 
     // ==================== 画质 / 线路选择浮层（菜单键弹出） ====================
@@ -1312,6 +1361,7 @@ $scriptTags
     }
 
     private fun showQualityMenu() {
+        hideCinemaOsd()
         val provider = resolveQualityProvider()
         val baseItems = provider.availableQualities()
         val curVod = currentVod
@@ -1340,22 +1390,28 @@ $scriptTags
             isCurrent = false,
             level = -102
         )
+        val invertItem = HzItem(
+            name = if (invertUpDown) "切台方向：反转" else "切台方向：正序",
+            action = "__TOGGLE_INVERT_UP_DOWN__",
+            isCurrent = false,
+            level = -103
+        )
         val m3uItem = HzItem(
             name = "频道源订阅 (M3U)",
             action = "__MANAGE_M3U_SOURCE__",
             isCurrent = false,
-            level = -103
+            level = -104
         )
         val refreshItem = HzItem(
             name = "刷新频道源",
             action = "__REFRESH_PUBLIC_SOURCES__",
             isCurrent = false,
-            level = -104
+            level = -105
         )
         val extraItems = if (curVod != null) {
-            listOf(favItem, aspectItem, cleanupItem, subItem, m3uItem, refreshItem)
+            listOf(favItem, aspectItem, invertItem, cleanupItem, subItem, m3uItem, refreshItem)
         } else {
-            listOf(aspectItem, cleanupItem, subItem, m3uItem, refreshItem)
+            listOf(aspectItem, invertItem, cleanupItem, subItem, m3uItem, refreshItem)
         }
         val items = baseItems + extraItems
         val currentIdx = if (baseItems.isNotEmpty()) provider.currentQualityIndex(baseItems) else 0
@@ -1366,6 +1422,7 @@ $scriptTags
                 "__TOGGLE_FAVORITE__" -> currentVod?.let { toggleFavoriteForVod(it, fromDrawer = false) }
                 "__CLEANUP_DEAD_LINKS__" -> runDeadLinkCleanupAsync(forceReprobe = true, silent = false)
                 "__CYCLE_ASPECT_RATIO__" -> cycleAspectRatio()
+                "__TOGGLE_INVERT_UP_DOWN__" -> toggleInvertUpDown()
                 "__TOGGLE_SUBTITLE__" -> toggleNativeSubtitles()
                 "__MANAGE_M3U_SOURCE__" -> showChannelM3uSourceDialog()
                 "__REFRESH_PUBLIC_SOURCES__" -> refreshPublicSourcesAsync()
@@ -1473,9 +1530,9 @@ $scriptTags
             else -> return false
         }
         currentVod = next
-        showLiveName(next.name)
+        showCinemaOsd(next)
         mainHandler.removeCallbacks(switchChannelRunnable)
-        mainHandler.postDelayed(switchChannelRunnable, 600)
+        mainHandler.postDelayed(switchChannelRunnable, 350)
         return true
     }
 
@@ -1493,13 +1550,13 @@ $scriptTags
 
         if (isChannelMenuShowing) {
             when (keyCode) {
-                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_MENU -> { hideChannelMenu(); return true }
+                KeyEvent.KEYCODE_MENU -> { hideChannelMenu(); return true }
             }
             return super.dispatchKeyEvent(event)
         }
         if (isQualityMenuShowing) {
             when (keyCode) {
-                KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_MENU -> { hideQualityMenu(); return true }
+                KeyEvent.KEYCODE_MENU -> { hideQualityMenu(); return true }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                     val focused = currentFocus
                     val inList = focused != null &&
@@ -1514,28 +1571,163 @@ $scriptTags
             return super.dispatchKeyEvent(event)
         }
 
+        val digit = keyCodeToDigit(keyCode)
+        if (digit != null) {
+            handleNumberZapDigit(digit)
+            return true
+        }
         when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { showChannelMenu(); return true }
-            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS, KeyEvent.KEYCODE_INFO -> { showQualityMenu(); return true }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
+                if (numberZapBuffer.isNotEmpty()) {
+                    commitNumberZap()
+                } else {
+                    showChannelMenu()
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_INFO -> {
+                currentVod?.let { showCinemaOsd(it) }
+                return true
+            }
+            KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS -> { showQualityMenu(); return true }
             KeyEvent.KEYCODE_BOOKMARK -> {
                 currentVod?.let { toggleFavoriteForVod(it, fromDrawer = false) }
                 return true
             }
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> return goNext("up")
-            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> return goNext("down")
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> return goNext(if (invertUpDown) "down" else "up")
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> return goNext(if (invertUpDown) "up" else "down")
             KeyEvent.KEYCODE_DPAD_LEFT -> return goNext("left")
             KeyEvent.KEYCODE_DPAD_RIGHT -> return goNext("right")
-            KeyEvent.KEYCODE_BACK -> {
+
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleBackAction() {
+        when {
+            isChannelMenuShowing -> hideChannelMenu()
+            isQualityMenuShowing -> hideQualityMenu()
+            binding.osdBar.visibility == View.VISIBLE -> hideCinemaOsd()
+            else -> {
                 if (System.currentTimeMillis() - exitTime <= exitInterval) {
                     finish()
                 } else {
                     exitTime = System.currentTimeMillis()
                     Toast.makeText(this, "再按一次退出视界频道", Toast.LENGTH_SHORT).show()
                 }
-                return true
             }
         }
-        return super.dispatchKeyEvent(event)
+    }
+
+    private val hideOsdRunnable = Runnable { hideCinemaOsd() }
+    private val commitNumberZapRunnable = Runnable { commitNumberZap() }
+
+    private fun showBufferingIndicator(channelName: String?) {
+        binding.bufferingPill.visibility = View.VISIBLE
+        binding.progressBar.visibility = View.VISIBLE
+        binding.videoCoverText.text = if (!channelName.isNullOrBlank()) "正在连接 $channelName..." else "正在缓冲..."
+        binding.videoCoverText.visibility = View.VISIBLE
+    }
+
+    private fun hideBufferingIndicator() {
+        binding.progressBar.visibility = View.GONE
+        binding.videoCoverText.visibility = View.GONE
+        binding.bufferingPill.visibility = View.GONE
+    }
+
+    private fun showCinemaOsd(vod: Vod) {
+        if (isChannelMenuShowing) return
+        mainHandler.removeCallbacks(hideOsdRunnable)
+        val num = ChannelNumberIndex.numberOf(provinces, vod)
+        binding.osdChannelNum.text = ChannelNumberIndex.formatNumber(num)
+        binding.osdChannelName.text = vod.name
+        val groupName = provinces.getOrNull(vod.tagIndex)?.name ?: "直播频道"
+        val favSuffix = if (favoriteUrls.contains(vod.url)) "  ·  ★ 已收藏" else ""
+        binding.osdChannelMeta.text = "$groupName$favSuffix"
+        binding.osdClock.text = clockFormat.format(Date())
+
+        if (lastVideoResBadge.isNotEmpty()) {
+            binding.osdBadgeRes.text = lastVideoResBadge
+            binding.osdBadgeRes.visibility = View.VISIBLE
+        } else {
+            binding.osdBadgeRes.visibility = View.GONE
+        }
+        if (lastVideoCodecBadge.isNotEmpty()) {
+            binding.osdBadgeCodec.text = lastVideoCodecBadge
+            binding.osdBadgeCodec.visibility = View.VISIBLE
+        } else {
+            binding.osdBadgeCodec.visibility = View.GONE
+        }
+        val totalLines = vod.backupUrls.size
+        if (totalLines > 1) {
+            binding.osdBadgeLine.text = "线路 ${currentDirectLineIndex + 1}/$totalLines"
+            binding.osdBadgeLine.visibility = View.VISIBLE
+        } else {
+            binding.osdBadgeLine.visibility = View.GONE
+        }
+
+        if (binding.osdBar.visibility != View.VISIBLE) {
+            binding.osdBar.alpha = 0f
+            binding.osdBar.visibility = View.VISIBLE
+            binding.osdBar.animate().alpha(1f).setDuration(180L).start()
+        }
+        mainHandler.postDelayed(hideOsdRunnable, 3400L)
+    }
+
+    private fun hideCinemaOsd() {
+        if (binding.osdBar.visibility == View.VISIBLE) {
+            binding.osdBar.animate().alpha(0f).setDuration(200L).withEndAction {
+                binding.osdBar.visibility = View.GONE
+            }.start()
+        }
+    }
+
+    private fun keyCodeToDigit(keyCode: Int): Int? = when (keyCode) {
+        KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0 -> 0
+        KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_NUMPAD_1 -> 1
+        KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_NUMPAD_2 -> 2
+        KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_NUMPAD_3 -> 3
+        KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_NUMPAD_4 -> 4
+        KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_NUMPAD_5 -> 5
+        KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_NUMPAD_6 -> 6
+        KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_NUMPAD_7 -> 7
+        KeyEvent.KEYCODE_8, KeyEvent.KEYCODE_NUMPAD_8 -> 8
+        KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_NUMPAD_9 -> 9
+        else -> null
+    }
+
+    private fun handleNumberZapDigit(digit: Int) {
+        if (numberZapBuffer.length >= 3) {
+            numberZapBuffer.clear()
+        }
+        numberZapBuffer.append(digit)
+        val num = numberZapBuffer.toString().toIntOrNull() ?: 0
+        val matched = ChannelNumberIndex.findByNumber(provinces, num)
+        binding.numberZapDigits.text = numberZapBuffer.toString().padStart(3, '0')
+        binding.numberZapPreview.text = matched?.name ?: "无对应频道"
+        binding.numberZapBox.visibility = View.VISIBLE
+        mainHandler.removeCallbacks(commitNumberZapRunnable)
+        mainHandler.postDelayed(commitNumberZapRunnable, 1400L)
+    }
+
+    private fun commitNumberZap() {
+        mainHandler.removeCallbacks(commitNumberZapRunnable)
+        val num = numberZapBuffer.toString().toIntOrNull() ?: 0
+        numberZapBuffer.clear()
+        binding.numberZapBox.visibility = View.GONE
+        val target = ChannelNumberIndex.findByNumber(provinces, num)
+        if (target != null) {
+            currentVod = target
+            playCurrent()
+        } else if (num > 0) {
+            Toast.makeText(this, "未找到 $num 号频道", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun toggleInvertUpDown() {
+        invertUpDown = !invertUpDown
+        prefs.edit().putBoolean(KEY_INVERT_UP_DOWN, invertUpDown).apply()
+        showLiveName(if (invertUpDown) "切台方向：反转（上键下一台）" else "切台方向：正序（下键下一台）")
     }
 
     private fun cycleAspectRatio() {
@@ -1608,6 +1800,7 @@ $scriptTags
             setBackgroundResource(R.drawable.bg_menu_button)
             setOnClickListener {
                 IptvSourceRepository.setCustomM3uUrl(this@MainActivity, "")
+                IptvCacheStore.clear(this@MainActivity)
                 Toast.makeText(this@MainActivity, "已切回默认精选源，正在刷新频道...", Toast.LENGTH_SHORT).show()
                 dialog.dismiss()
                 refreshPublicSourcesAsync()
@@ -1633,6 +1826,7 @@ $scriptTags
                     return@setOnClickListener
                 }
                 IptvSourceRepository.setCustomM3uUrl(this@MainActivity, url)
+                IptvCacheStore.clear(this@MainActivity)
                 val msg = if (url.isEmpty()) "已切回默认精选源，正在刷新..." else "已保存自定义 M3U 订阅，正在刷新..."
                 Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
                 dialog.dismiss()

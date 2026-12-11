@@ -78,6 +78,13 @@ Of course, it is entirely voluntary — please don't feel any pressure. If you f
 
 ---
 
+## 🆕 v1.1.0 — Cinema TV UI Overhaul, Disk Cache & 0–9 Numeric Zapping
+
+> - **Cinema TV UI**: New obsidian-glass Cinema OSD Info Bar (channel number, live clock, resolution/codec badges, remote hints), dual-column glass channel drawer with focus-driven group preview, floating MENU dock, translucent buffering pill, and numeric zap overlay.
+> - **Faster Startup & Zapping**: New 6-hour local `IptvCacheStore` disk snapshot for instant cold-start channel lists, non-blocking cloud update check, tuned Media3 `DefaultLoadControl` (`800ms` playback buffer), and snappier `350ms` zap debounce.
+> - **TV Remote Power Features**: `0–9` direct numeric channel zapping, `INFO` key OSD toggle, persisted **Up/Down Direction (Normal / Inverted)** toggle in MENU, and unified Android 6–15 `OnBackPressedCallback` back navigation.
+> - **Release Artifact**: `LiveTelly-v1.1.0-release.apk` (`3.5 MB`, SHA-256 `107c5a3c8ece166fb362fe08e24669027dbfbe31792b89294ef0d2a3af6c21a6`).
+
 ## 🆕 v1.0.1 — CCTV Sniffer Precision & Stale Callback Guard
 
 > ### 🛡️ Zero Telemetry Hijack on Physical TV Boxes

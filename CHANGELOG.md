@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.1.0 (2026-12-11)
+- **TV Cinema UI Overhaul**: Redesigned the full TV interface with an obsidian-glass Cinema bottom OSD Info Bar (`osd_bar` with cyan 3-digit channel badge, group/favorite status, live `HH:mm` clock, resolution/codec/fps tech badges, and remote shortcut hints), layered dual-column glass channel drawer (with group channel counts, 2-digit channel indices, glowing cyan focus pills, and focus-driven live group preview), floating obsidian-glass MENU dock, translucent buffering pill, and top-right numeric zapping overlay.
+- **Performance & Cold-Start Acceleration**: Added `IptvCacheStore` (6-hour local disk JSON snapshot) for instant 0ms cold-start channel lists, moved `MarmotCloudUpdate` checks to background after initial playback, tuned Media3 `DefaultLoadControl` (`4000/20000/800/1500ms`) for faster live lock-on, and tightened channel zap debounce to `350ms`.
+- **Standalone TV Features & Android 14 Back Fix**: Added `ChannelNumberIndex` + TV remote `0–9` direct numeric channel zapping (`1.4s` auto-commit or instant `OK`), `INFO` key Cinema OSD toggle, persisted **Up/Down Channel Direction (Normal / Inverted)** toggle in the MENU dock, unified `OnBackPressedCallback` handling across Android 6–15 (preventing Back from exiting when closing drawers/menus), and added `ChannelNumberIndexTest` unit tests.
+- **Hardware & Emulator Verified**: Verified on both Android 14 emulator and physical Dangbei DBBOX-A2 (Android 12, `armeabi-v7a`, `OMX.allwinner.video.decoder.avc`, warm start to hardware video/audio decode in ~2.5s).
+- **Release Artifact**: `LiveTelly-v1.1.0-release.apk` (`3.5 MB`, SHA-256 `107c5a3c8ece166fb362fe08e24669027dbfbe31792b89294ef0d2a3af6c21a6`).
+
 ## v1.0.1 (2026-12-11)
 - **Fix CCTV Sniffer Telemetry Hijack**: Added `CctvSniffFilter` (verifying `.m3u8` strictly on URL path and blocking `p.data.cctv.com` / analytics / ad hosts) and `sniffTargetGeneration` guard so stale WebView teardown beacons can never interrupt active Media3 hardware playback.
 - **Real TV-Box Verified**: Tested on Dangbei DBBOX-A2 (Android 12, `armeabi-v7a`, `OMX.allwinner.video.decoder.avc`): CCTV-13 (`1280×720` in `1.11s`), CCTV-1 (`1280×720` in `0.81s`), and CCTV-2 (`1920×1080` in `1.07s`) with zero interruptions.

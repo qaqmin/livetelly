@@ -28,6 +28,7 @@ class ChannelAdapter(
     var groupAdapter: GroupAdapter? = null
 
     inner class VH(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        val indexText: TextView = itemView.findViewById(R.id.channel_index)
         val name: TextView = itemView.findViewById(R.id.channel_name)
         val playingMark: TextView = itemView.findViewById(R.id.playing_mark)
         val favoriteIcon: ImageView = itemView.findViewById(R.id.favorite_icon)
@@ -40,14 +41,15 @@ class ChannelAdapter(
 
     override fun onBindViewHolder(holder: VH, position: Int, payloads: MutableList<Any>) {
         if (payloads.contains(PAYLOAD_STATE)) {
-            bindState(holder, getItem(position))
+            bindState(holder, getItem(position), position)
             return
         }
         super.onBindViewHolder(holder, position, payloads)
     }
 
-    private fun bindState(holder: VH, item: Vod) {
+    private fun bindState(holder: VH, item: Vod, position: Int) {
         val isPlaying = item.url == currentPlayingUrl
+        holder.indexText.text = (position + 1).toString().padStart(2, '0')
         holder.playingMark.visibility = if (isPlaying) View.VISIBLE else View.GONE
         holder.favoriteIcon.visibility = if (item.favorite) View.VISIBLE else View.GONE
         holder.favoriteIcon.setImageResource(
@@ -59,7 +61,7 @@ class ChannelAdapter(
     override fun onBindViewHolder(holder: VH, position: Int) {
         val item = getItem(position)
         holder.name.text = item.name
-        bindState(holder, item)
+        bindState(holder, item, position)
 
         holder.itemView.setOnClickListener {
             val pos = holder.bindingAdapterPosition
