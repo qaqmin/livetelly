@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.4.0 (2026-12-11)
+- **TV-Native One-Click OTA Download & Install (`OtaApkDownloader` + `FileProvider`)**: Added in-app streaming APK download with live progress bar and automatic system package-installer launch directly from the **检查更新** dialog (while retaining QR code download as fallback).
+- **Drawer Inline EPG Preview (`ChannelAdapter` + `EpgRepository`)**: Channel drawer rows now display the currently airing EPG program directly beneath each channel title via instant memory cache lookup + background group prefetch.
+- **Decoder Mode Switch & Previous-Channel Recall**: Added persisted **解码模式：硬解优先 / 软解兼容** toggle in MENU (custom `MediaCodecSelector` preferring software decoders when enabled for problematic 10-bit/HEVC streams), plus **↩ 返回上一台** recall via MENU or remote `KEYCODE_LAST_CHANNEL`.
+- **LAN Phone Web Console — Search, Remote Control & Multi-Source M3U Manager (`LanM3uServer` + `IptvSourceRepository`)**: Upgraded the embedded `:8989` web console into a full TV companion supporting instant phone-keyboard channel search (`/api/channels?q=`), one-tap play (`/api/play`), remote control (`/api/remote`), and multi-source M3U profile management (`/api/sources`, switch/delete/upload/reset).
+- **Tests & Release Verification**: Added `OtaApkDownloaderTest` and expanded `LanM3uServerTest` covering all new endpoints; verified R8-shrunk release APK (`3.5 MB`) on Android 14 emulator with zero crashes.
+- **Release Artifact**: `LiveTelly-v1.4.0-release.apk` (`3.5 MB`, SHA-256 `fc839288f16a71e085876235d4381eb659efc96fd13718e54c17097e405a7040`).
+
 ## v1.3.0 (2026-12-11)
 - **Code-Level Anti-Tamper & Provenance (`SignatureMark`, TiebaLite Standard)**: Embedded AES-128-CTR encrypted author/repository watermark (`qaqmin|https://github.com/qaqmin/livetelly`) and official signing-certificate SHA-256 verification (`SignatureMark.verifyRuntimeIntegrity`), paired with `BuildConfig` provenance fields, `AndroidManifest.xml` `<meta-data>`, ProGuard keep rules, and `SignatureMarkTest`.
 - **About & Dual-Channel Update Checker (`UpdateChecker`)**: Added **关于与更新** in the MENU dock displaying version info, maintainer (`qaqmin / min09577`), official GitHub & Codeberg repository URLs, live official-signature verification badge, official repository QR code, and one-click **检查更新** (GitHub Releases primary + Codeberg mirror fallback with SemVer comparison and direct APK download QR code).

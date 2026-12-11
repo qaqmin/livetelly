@@ -72,6 +72,8 @@ import com.livetelly.tv.feature.marmot.iptv.FavoriteChannelStore
 import com.livetelly.tv.BuildConfig
 import com.livetelly.tv.SignatureMark
 import com.livetelly.tv.feature.marmot.epg.EpgRepository
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import com.livetelly.tv.feature.marmot.update.OtaApkDownloader
 import com.livetelly.tv.feature.marmot.update.UpdateChecker
 import com.livetelly.tv.feature.marmot.iptv.ChannelNumberIndex
 import com.livetelly.tv.feature.marmot.iptv.LanM3uServer
@@ -118,6 +120,10 @@ class MainActivity : AppCompatActivity() {
     private var resizeModeIndex = 0
     private var invertUpDown = false
     private var autoSwitchEnabled = true
+    private var decoderSoftPreferred = false
+    private var previousVod: Vod? = null
+    private var lastTrackedVod: Vod? = null
+    private var drawerEpgJob: kotlinx.coroutines.Job? = null
     private var lanM3uServer: LanM3uServer? = null
     private var epgFetchJob: kotlinx.coroutines.Job? = null
     private var lastVideoResBadge: String = ""
@@ -345,6 +351,16 @@ class MainActivity : AppCompatActivity() {
 
         val renderersFactory = DefaultRenderersFactory(this)
             .setEnableDecoderFallback(true)
+            .apply {
+                if (decoderSoftPreferred) {
+                    setMediaCodecSelector(MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+                        val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
+                        all.sortedByDescending { info ->
+                            info.softwareOnly || info.name.startsWith("c2.android.", true) || info.name.startsWith("OMX.google.", true)
+                        }
+                    })
+                }
+            }
         val player = ExoPlayer.Builder(this, renderersFactory)
             .setLoadControl(loadControl)
             .build()
@@ -459,6 +475,7 @@ class MainActivity : AppCompatActivity() {
         resizeModeIndex = prefs.getInt(KEY_RESIZE_MODE, 0).coerceIn(0, RESIZE_MODES.lastIndex)
         invertUpDown = prefs.getBoolean(KEY_INVERT_UP_DOWN, false)
         autoSwitchEnabled = prefs.getBoolean("auto_switch_line", true)
+        decoderSoftPreferred = prefs.getBoolean("decoder_soft_preferred", false)
         binding.nativePlayerView.resizeMode = RESIZE_MODES[resizeModeIndex]
         configureCinemaSubtitles()
         applySubtitlePreference()
@@ -1351,6 +1368,7 @@ $scriptTags
             val live = provinces[currentProvinceIndex]
             binding.drawerChannelHeader.text = "${live.name} · ${live.vods.size}"
             channelAdapter.currentPlayingUrl = currentVod?.url
+            prefetchDrawerEpg(live.vods)
             channelAdapter.submitList(live.vods) {
                 binding.channelList.post {
                     val idx = if (currentVod != null && currentVod!!.tagIndex == currentProvinceIndex) {
@@ -1400,6 +1418,20 @@ $scriptTags
             isCurrent = false,
             level = -101
         )
+        val recallItem = if (previousVod != null) {
+            HzItem(
+                name = "↩ 上一台：${previousVod!!.name.take(8)}",
+                action = "__RECALL_PREVIOUS__",
+                isCurrent = false,
+                level = -101
+            )
+        } else null
+        val decoderItem = HzItem(
+            name = if (decoderSoftPreferred) "解码模式：软解兼容" else "解码模式：硬解优先",
+            action = "__TOGGLE_DECODER_MODE__",
+            isCurrent = decoderSoftPreferred,
+            level = -102
+        )
         val aspectItem = HzItem(
             name = "画面比例：${RESIZE_MODE_LABELS[resizeModeIndex]}",
             action = "__CYCLE_ASPECT_RATIO__",
@@ -1427,7 +1459,7 @@ $scriptTags
             level = -105
         )
         val qrUploadItem = HzItem(
-            name = "📱 扫码传源",
+            name = "📱 手机遥控 / 传源",
             action = "__LAN_QR_UPLOAD__",
             isCurrent = false,
             level = -106
@@ -1460,6 +1492,8 @@ $scriptTags
             if (curVod != null) add(favItem)
             if (speedTestItem != null) add(speedTestItem)
             add(autoSwitchItem)
+            if (recallItem != null) add(recallItem)
+            add(decoderItem)
             add(aspectItem)
             add(invertItem)
             add(qrUploadItem)
@@ -1478,6 +1512,8 @@ $scriptTags
             when (item.action) {
                 "__TOGGLE_FAVORITE__" -> currentVod?.let { toggleFavoriteForVod(it, fromDrawer = false) }
                 "__CLEANUP_DEAD_LINKS__" -> runDeadLinkCleanupAsync(forceReprobe = true, silent = false)
+                "__RECALL_PREVIOUS__" -> recallPreviousChannel()
+                "__TOGGLE_DECODER_MODE__" -> toggleDecoderMode()
                 "__CYCLE_ASPECT_RATIO__" -> cycleAspectRatio()
                 "__TOGGLE_INVERT_UP_DOWN__" -> toggleInvertUpDown()
                 "__TOGGLE_SUBTITLE__" -> toggleNativeSubtitles()
@@ -1652,6 +1688,7 @@ $scriptTags
                 return true
             }
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS -> { showQualityMenu(); return true }
+            KeyEvent.KEYCODE_LAST_CHANNEL -> { recallPreviousChannel(); return true }
             KeyEvent.KEYCODE_BOOKMARK -> {
                 currentVod?.let { toggleFavoriteForVod(it, fromDrawer = false) }
                 return true
@@ -1730,7 +1767,11 @@ $scriptTags
 
         if (binding.osdBar.visibility != View.VISIBLE) {
             binding.osdBar.alpha = 0f
-            binding.osdBar.visibility = View.VISIBLE
+            if (lastTrackedVod != null && lastTrackedVod?.url != vod.url) {
+            previousVod = lastTrackedVod
+        }
+        lastTrackedVod = vod
+        binding.osdBar.visibility = View.VISIBLE
         refreshOsdEpg(vod)
             binding.osdBar.animate().alpha(1f).setDuration(180L).start()
         }
@@ -1926,6 +1967,7 @@ $scriptTags
         lanM3uServer?.stop()
         lanM3uServer = null
         epgFetchJob?.cancel()
+        drawerEpgJob?.cancel()
         activityScope.cancel()
         mainHandler.removeCallbacks(switchChannelRunnable)
         mainHandler.removeCallbacks(sniffTimeoutRunnable)
@@ -2040,6 +2082,50 @@ $scriptTags
                     Toast.makeText(this, "已恢复内置精选源，正在刷新...", Toast.LENGTH_SHORT).show()
                     refreshPublicSourcesAsync()
                 }
+            },
+            onSearchChannels = { query ->
+                val q = query.trim()
+                val all = ChannelNumberIndex.allNumberedChannels(provinces)
+                all.mapIndexedNotNull { idx, vod ->
+                    val gName = provinces.getOrNull(vod.tagIndex)?.name ?: "直播"
+                    if (q.isEmpty() || vod.name.contains(q, ignoreCase = true) || gName.contains(q, ignoreCase = true)) {
+                        LanM3uServer.RemoteChannelItem(
+                            num = idx + 1,
+                            group = gName,
+                            name = vod.name,
+                            url = vod.url,
+                            favorite = favoriteUrls.contains(vod.url)
+                        )
+                    } else null
+                }
+            },
+            onPlayChannelUrl = { targetUrl ->
+                val target = provinces.asSequence().flatMap { it.vods.asSequence() }.firstOrNull { it.url == targetUrl }
+                if (target != null) {
+                    runOnUiThread {
+                        currentVod = target
+                        playCurrent()
+                    }
+                    true
+                } else false
+            },
+            onRemoteAction = { action ->
+                when (action) {
+                    "up" -> { runOnUiThread { goNext(if (invertUpDown) "down" else "up") }; true }
+                    "down" -> { runOnUiThread { goNext(if (invertUpDown) "up" else "down") }; true }
+                    "recall" -> { runOnUiThread { recallPreviousChannel() }; true }
+                    "fav" -> { runOnUiThread { currentVod?.let { toggleFavoriteForVod(it, fromDrawer = false) } }; true }
+                    else -> false
+                }
+            },
+            onListSources = {
+                LanM3uServer.RemoteSourcesState(
+                    activeUrl = IptvSourceRepository.getCustomM3uUrl(this),
+                    sources = IptvSourceRepository.listSavedSources(this)
+                )
+            },
+            onDeleteSource = { delUrl ->
+                IptvSourceRepository.removeSavedSource(this, delUrl)
             }
         )
         val port = runCatching { server.start() }.getOrDefault(-1)
@@ -2081,7 +2167,7 @@ $scriptTags
         container.addView(hintTv)
 
         val dlg = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("📱 局域网扫码传源")
+            .setTitle("📱 手机控制台（搜台 / 遥控 / 传源）")
             .setView(container)
             .setNegativeButton("关闭") { d, _ -> d.dismiss() }
             .create()
@@ -2166,12 +2252,24 @@ $scriptTags
                 return@launch
             }
             val downloadUrl = latest.apkDownloadUrl ?: latest.pageUrl
-            val summary = latest.notes.take(320).ifBlank { "包含体验与稳定性优化" }
-            showQrInfoDialog(
-                title = "发现新版本 ${latest.tagName}（${latest.sourceChannel}）",
-                url = downloadUrl,
-                subtitle = "当前版本：v${BuildConfig.VERSION_NAME}  →  最新版本：${latest.tagName}\n\n$summary\n\n手机扫码直接下载安装包，或前往官方仓库获取"
-            )
+            val summary = latest.notes.take(360).ifBlank { "包含体验与稳定性优化" }
+            val builder = androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
+                .setTitle("发现新版本 ${latest.tagName}（${latest.sourceChannel}）")
+                .setMessage("当前版本：v${BuildConfig.VERSION_NAME}  →  最新版本：${latest.tagName}\n\n$summary")
+                .setNeutralButton("扫码下载") { _, _ ->
+                    showQrInfoDialog(
+                        title = "扫码下载 ${latest.tagName}",
+                        url = downloadUrl,
+                        subtitle = "手机扫码即可获取新版安装包"
+                    )
+                }
+                .setNegativeButton("稍后再说", null)
+            if (latest.apkDownloadUrl != null) {
+                builder.setPositiveButton("立即下载安装") { _, _ ->
+                    startOtaApkDownload(latest.tagName, latest.apkDownloadUrl)
+                }
+            }
+            builder.show()
         }
     }
 
@@ -2205,5 +2303,95 @@ $scriptTags
             .setView(container)
             .setNegativeButton("关闭", null)
             .show()
+    }
+
+    // ==================== v1.4.0: 电视一键 OTA / 抽屉 EPG 预取 / 解码切换 / 回看上一台 ====================
+
+    private fun startOtaApkDownload(tagName: String, apkUrl: String) {
+        val progressBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+        }
+        val statusTv = android.widget.TextView(this).apply {
+            text = "正在连接服务器下载 $tagName..."
+            textSize = 14f
+            setTextColor(android.graphics.Color.parseColor("#E2E8F0"))
+            setPadding(0, 0, 0, 16)
+        }
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 32, 48, 24)
+            addView(statusTv)
+            addView(progressBar)
+        }
+        val dlg = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("正在下载更新 $tagName")
+            .setView(box)
+            .setCancelable(false)
+            .show()
+
+        lifecycleScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                OtaApkDownloader.downloadSync(this@MainActivity, apkUrl) { pct, done, total ->
+                    runOnUiThread {
+                        progressBar.progress = pct
+                        val mbDone = String.format(java.util.Locale.US, "%.2f", done / 1048576.0)
+                        val mbTotal = if (total > 0) String.format(java.util.Locale.US, "%.2f", total / 1048576.0) else "?"
+                        statusTv.text = "已下载 $mbDone MB / $mbTotal MB ($pct%)"
+                    }
+                }
+            }
+            dlg.dismiss()
+            if (file != null) {
+                val ok = OtaApkDownloader.launchInstaller(this@MainActivity, file)
+                if (!ok) {
+                    Toast.makeText(this@MainActivity, "拉起系统安装器失败，请检查未知来源安装权限", Toast.LENGTH_LONG).show()
+                }
+            } else {
+                Toast.makeText(this@MainActivity, "下载失败，可尝试使用「扫码下载」方式获取", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun prefetchDrawerEpg(vods: List<Vod>) {
+        drawerEpgJob?.cancel()
+        val targets = vods.take(15).map { it.name }.distinct()
+        if (targets.isEmpty()) return
+        drawerEpgJob = lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                for (name in targets) {
+                    if (EpgRepository.getCachedSnapshotNow(name) == null) {
+                        EpgRepository.fetchSnapshotSync(name)
+                    }
+                }
+            }
+            if (isChannelMenuShowing) {
+                channelAdapter.refreshEpgBadges()
+            }
+        }
+    }
+
+    private fun recallPreviousChannel() {
+        val target = previousVod
+        if (target == null) {
+            Toast.makeText(this, "暂无上一个观看频道", Toast.LENGTH_SHORT).show()
+            return
+        }
+        currentVod = target
+        playCurrent()
+    }
+
+    private fun toggleDecoderMode() {
+        decoderSoftPreferred = !decoderSoftPreferred
+        getSharedPreferences("livetelly_prefs", MODE_PRIVATE)
+            .edit()
+            .putBoolean("decoder_soft_preferred", decoderSoftPreferred)
+            .apply()
+        val label = if (decoderSoftPreferred) "已切换：软解兼容模式（正在重建播放器）" else "已切换：硬解优先模式（正在重建播放器）"
+        Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
+        exoPlayer?.release()
+        exoPlayer = null
+        initNativePlayer()
+        currentVod?.let { playCurrent() }
     }
 }

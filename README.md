@@ -78,6 +78,13 @@ Of course, it is entirely voluntary — please don't feel any pressure. If you f
 
 ---
 
+## 🆕 v1.4.0 — One-Click TV OTA, Drawer EPG, Decoder Switch & LAN Phone Remote Console
+
+> - **One-Click TV OTA Install**: In-app streaming APK download with progress bar and automatic system installer launch (`OtaApkDownloader` + `FileProvider`), plus QR download fallback.
+> - **Drawer Inline EPG & Playback Power-Ups**: Channel drawer shows currently airing EPG titles inline; MENU adds persisted **HW / SW Decoder Mode** switching and **Previous-Channel Recall** (`KEYCODE_LAST_CHANNEL`).
+> - **LAN Phone Remote & Multi-Source Manager**: Scan the TV QR code to search all channels from your phone keyboard, tap to switch channels on TV, use remote buttons, and manage multiple saved M3U subscription profiles.
+> - **Release Artifact**: `LiveTelly-v1.4.0-release.apk` (`3.5 MB`, SHA-256 `fc839288f16a71e085876235d4381eb659efc96fd13718e54c17097e405a7040`).
+
 ## 🆕 v1.3.0 — About & Update Checker + Code-Level Anti-Tamper (`SignatureMark`)
 
 > - **About & Dual-Channel Update Check**: New **关于与更新** dialog in MENU showing version, maintainer (`qaqmin / min09577`), official GitHub/Codeberg URLs, repo QR code, live signature status, and one-click **检查更新** (GitHub primary + Codeberg fallback with QR APK download).

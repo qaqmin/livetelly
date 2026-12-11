@@ -114,6 +114,17 @@ object EpgRepository {
         return null
     }
 
+
+    /** 仅查内存缓存（0ms，不发网络请求），供频道抽屉滚动时即时显示节目名。 */
+    fun getCachedSnapshotNow(rawChannelName: String, nowDate: Date = Date()): EpgSnapshot? {
+        val norm = normalizeChannelName(rawChannelName)
+        if (norm.isBlank()) return null
+        val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(nowDate)
+        val hhmm = SimpleDateFormat("HH:mm", Locale.US).format(nowDate)
+        val list = dayCache["$norm|$dateStr"] ?: return null
+        return resolveSnapshot(list, parseMinutesOfDay(hhmm))
+    }
+
     fun fetchSnapshotSync(rawChannelName: String, nowDate: Date = Date()): EpgSnapshot? {
         val norm = normalizeChannelName(rawChannelName)
         if (norm.isBlank()) return null

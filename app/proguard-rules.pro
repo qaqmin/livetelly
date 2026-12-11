@@ -30,3 +30,6 @@
 -keep class com.livetelly.tv.feature.marmot.epg.** { *; }
 -keep class com.livetelly.tv.SignatureMark { *; }
 -keep class com.livetelly.tv.feature.marmot.update.** { *; }
+-keep class com.livetelly.tv.feature.marmot.iptv.IptvSourceRepository$SavedM3uSource { *; }
+-keep class com.livetelly.tv.feature.marmot.iptv.LanM3uServer$RemoteChannelItem { *; }
+-keep class com.livetelly.tv.feature.marmot.iptv.LanM3uServer$RemoteSourcesState { *; }

@@ -1,24 +1,47 @@
+// LiveTelly (视界频道) - Copyright (C) 2026 qaqmin <https://github.com/qaqmin/livetelly>
 package com.livetelly.tv.feature.marmot.iptv
 
+import com.livetelly.tv.core.common.json.GsonHolder
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * 轻量级局域网扫码传源 HTTP 服务（v1.2.0）。
- * 手机与电视处于同一 Wi-Fi / 局域网时，扫码即可推送 M3U 订阅链接、上传本地 .m3u/.txt 文件或一键恢复内置源。
+ * 局域网手机控制台 HTTP 服务（v1.4.0）：
+ * 1. 手机网页即时搜索全部频道并一键点播切台
+ * 2. 局域网遥控器（上一台 / 下一台 / 回看上一台 / 收藏 / 菜单）
+ * 3. 多 M3U 订阅源管理（保存多条订阅、一键切换、删除、上传本地 .m3u、恢复内置精选源）
  */
 class LanM3uServer(
     private val preferredPort: Int = 8989,
     private val onUrlSubmitted: (String) -> Unit,
     private val onM3uContentSubmitted: (String) -> Unit,
-    private val onResetRequested: () -> Unit
+    private val onResetRequested: () -> Unit,
+    private val onSearchChannels: (String) -> List<RemoteChannelItem> = { emptyList() },
+    private val onPlayChannelUrl: (String) -> Boolean = { false },
+    private val onRemoteAction: (String) -> Boolean = { false },
+    private val onListSources: () -> RemoteSourcesState = { RemoteSourcesState("", emptyList()) },
+    private val onDeleteSource: (String) -> Unit = {}
 ) {
+    data class RemoteChannelItem(
+        val num: Int,
+        val group: String,
+        val name: String,
+        val url: String,
+        val favorite: Boolean
+    )
+
+    data class RemoteSourcesState(
+        val activeUrl: String,
+        val sources: List<IptvSourceRepository.SavedM3uSource>
+    )
+
     private val running = AtomicBoolean(false)
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
@@ -75,7 +98,9 @@ class LanM3uServer(
                 val requestLine = lines.firstOrNull().orEmpty().split(" ")
                 if (requestLine.size < 2) return
                 val method = requestLine[0].uppercase()
-                val path = requestLine[1].substringBefore("?")
+                val rawTarget = requestLine[1]
+                val path = rawTarget.substringBefore("?")
+                val query = rawTarget.substringAfter("?", "")
 
                 var contentLength = 0
                 for (line in lines.drop(1)) {
@@ -83,7 +108,7 @@ class LanM3uServer(
                         contentLength = line.substringAfter(":").trim().toIntOrNull() ?: 0
                     }
                 }
-                val bodyBytes = if (contentLength > 0 && contentLength <= 8 * 1024 * 1024) {
+                val bodyText = if (contentLength > 0 && contentLength <= 8 * 1024 * 1024) {
                     val buf = ByteArray(contentLength)
                     var read = 0
                     while (read < contentLength) {
@@ -99,17 +124,43 @@ class LanM3uServer(
                     method == "GET" && (path == "/" || path == "/index.html") -> {
                         writeResponse(out, 200, "text/html; charset=utf-8", UPLOAD_PAGE_HTML)
                     }
+                    method == "GET" && path == "/api/channels" -> {
+                        val q = parseQueryParam(query, "q")
+                        val results = onSearchChannels(q).take(80)
+                        writeResponse(out, 200, "application/json; charset=utf-8", GsonHolder.DEFAULT.toJson(results))
+                    }
+                    method == "POST" && path == "/api/play" -> {
+                        val targetUrl = bodyText.trim()
+                        val ok = targetUrl.isNotEmpty() && onPlayChannelUrl(targetUrl)
+                        val json = if (ok) """{"ok":true,"msg":"电视正在切换频道..."}""" else """{"ok":false,"msg":"未找到该频道"}"""
+                        writeResponse(out, if (ok) 200 else 404, "application/json; charset=utf-8", json)
+                    }
+                    method == "POST" && path == "/api/remote" -> {
+                        val action = bodyText.trim().lowercase()
+                        val ok = onRemoteAction(action)
+                        val json = if (ok) """{"ok":true,"msg":"指令已发送"}""" else """{"ok":false,"msg":"不支持的遥控指令"}"""
+                        writeResponse(out, if (ok) 200 else 400, "application/json; charset=utf-8", json)
+                    }
+                    method == "GET" && path == "/api/sources" -> {
+                        val state = onListSources()
+                        writeResponse(out, 200, "application/json; charset=utf-8", GsonHolder.DEFAULT.toJson(state))
+                    }
+                    method == "POST" && path == "/api/sources/delete" -> {
+                        val u = bodyText.trim()
+                        if (u.isNotEmpty()) onDeleteSource(u)
+                        writeResponse(out, 200, "application/json; charset=utf-8", """{"ok":true,"msg":"已删除该订阅源"}""")
+                    }
                     method == "POST" && path == "/api/url" -> {
-                        val url = bodyBytes.trim()
+                        val url = bodyText.trim()
                         if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
                             onUrlSubmitted(url)
-                            writeResponse(out, 200, "application/json; charset=utf-8", """{"ok":true,"msg":"订阅链接已推送至电视，正在刷新频道..."}""")
+                            writeResponse(out, 200, "application/json; charset=utf-8", """{"ok":true,"msg":"订阅链接已推送并保存，电视正在刷新..."}""")
                         } else {
                             writeResponse(out, 400, "application/json; charset=utf-8", """{"ok":false,"msg":"请输入以 http:// 或 https:// 开头的有效订阅地址"}""")
                         }
                     }
                     method == "POST" && path == "/api/m3u" -> {
-                        val raw = bodyBytes.trim()
+                        val raw = bodyText.trim()
                         if (raw.contains("#EXTINF", ignoreCase = true) || raw.contains("http://", ignoreCase = true) || raw.contains("https://", ignoreCase = true)) {
                             onM3uContentSubmitted(raw)
                             writeResponse(out, 200, "application/json; charset=utf-8", """{"ok":true,"msg":"M3U 节目单已接收，电视端正在刷新..."}""")
@@ -130,6 +181,17 @@ class LanM3uServer(
         }
     }
 
+    private fun parseQueryParam(query: String, key: String): String {
+        if (query.isBlank()) return ""
+        for (pair in query.split("&")) {
+            val k = pair.substringBefore("=")
+            if (k == key) {
+                return runCatching { URLDecoder.decode(pair.substringAfter("=", ""), "UTF-8") }.getOrDefault("")
+            }
+        }
+        return ""
+    }
+
     private fun writeResponse(out: java.io.OutputStream, code: Int, contentType: String, body: String) {
         val bytes = body.toByteArray(StandardCharsets.UTF_8)
         val statusText = when (code) {
@@ -146,7 +208,6 @@ class LanM3uServer(
     }
 
     companion object {
-        /** 获取电视当前局域网 IPv4 地址（优先 Wi-Fi/以太网，排除回环地址）。 */
         fun findLanIpv4(): String {
             return runCatching {
                 val interfaces = NetworkInterface.getNetworkInterfaces() ?: return "127.0.0.1"
@@ -172,56 +233,80 @@ class LanM3uServer(
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>视界频道 · 局域网传源</title>
+<title>视界频道 · 手机控制台</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:20px;background:#080C14;color:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
-.card{max-width:480px;margin:0 auto 16px;background:#111827;border:1px solid #1E293B;border-radius:16px;padding:20px}
-h1{font-size:20px;margin:0 0 6px;color:#38BDF8}
-p{margin:0 0 14px;color:#94A3B8;font-size:13px;line-height:1.5}
-input[type=text],textarea{width:100%;background:#0B1120;border:1px solid #334155;border-radius:10px;padding:12px;color:#fff;font-size:14px;margin-bottom:12px}
-input[type=file]{width:100%;margin-bottom:12px;color:#CBD5E1}
-button{width:100%;padding:12px;border:0;border-radius:10px;background:#0EA5E9;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
-button.sec{background:#1E293B;color:#CBD5E1;margin-top:8px}
-#status{margin-top:12px;font-size:13px;color:#38BDF8;min-height:18px;text-align:center}
+body{margin:0;padding:16px;background:#080C14;color:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+.wrap{max-width:520px;margin:0 auto}
+.card{background:#111827;border:1px solid #1E293B;border-radius:16px;padding:16px;margin-bottom:14px}
+h1{font-size:19px;margin:0 0 6px;color:#38BDF8}
+h2{font-size:15px;margin:0 0 10px;color:#E2E8F0}
+p{margin:0 0 10px;color:#94A3B8;font-size:13px}
+input[type=text]{width:100%;background:#0B1120;border:1px solid #334155;border-radius:10px;padding:11px;color:#fff;font-size:14px;margin-bottom:10px}
+input[type=file]{width:100%;margin-bottom:10px;color:#CBD5E1}
+button{padding:10px 12px;border:0;border-radius:10px;background:#0EA5E9;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+button.full{width:100%}
+button.sec{background:#1E293B;color:#CBD5E1}
+button.danger{background:#7F1D1D;color:#FECACA;padding:6px 10px;font-size:12px}
+.row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px}
+.list{max-height:260px;overflow-y:auto}
+.item{display:flex;align-items:center;justify-content:space-between;padding:9px 10px;border-bottom:1px solid #1E293B;gap:8px}
+.item:last-child{border-bottom:0}
+.meta{font-size:12px;color:#94A3B8}
+#status{margin-top:8px;font-size:13px;color:#38BDF8;min-height:18px;text-align:center}
 </style>
 </head>
 <body>
-<div class="card">
-  <h1>视界频道 · 局域网传源</h1>
-  <p>推送自定义 M3U 订阅链接，或直接从手机上传本地 .m3u / .m3u8 播放列表到电视。</p>
-  <input id="url" type="text" placeholder="https://example.com/playlist.m3u"/>
-  <button onclick="sendUrl()">推送订阅链接到电视</button>
-</div>
-<div class="card">
-  <h1 style="font-size:16px">上传本地 M3U 文件</h1>
-  <input id="file" type="file" accept=".m3u,.m3u8,.txt"/>
-  <button onclick="sendFile()">上传文件并刷新电视</button>
-  <button class="sec" onclick="resetSrc()">恢复内置精选源</button>
-  <div id="status"></div>
+<div class="wrap">
+  <div class="card">
+    <h1>视界频道 · 手机控制台</h1>
+    <p>同一 Wi-Fi 下直接搜台切台、遥控电视或管理多条 M3U 订阅源。</p>
+    <div class="row">
+      <button class="sec" onclick="cmd('up')">▲ 上一台</button>
+      <button class="sec" onclick="cmd('down')">▼ 下一台</button>
+      <button class="sec" onclick="cmd('recall')">↩ 上一频道</button>
+      <button class="sec" onclick="cmd('fav')">★ 收藏</button>
+    </div>
+    <input id="q" type="text" placeholder="搜索频道（如 CCTV、卫视、电影、虎牙）..." oninput="searchCh()"/>
+    <div id="chList" class="list"></div>
+  </div>
+  <div class="card">
+    <h2>多订阅源管理 &amp; 本地上传</h2>
+    <input id="url" type="text" placeholder="输入新的 M3U 订阅链接 https://..."/>
+    <button class="full" onclick="sendUrl()">添加并切换至该订阅</button>
+    <div id="srcList" class="list" style="margin-top:10px"></div>
+    <div style="margin-top:12px">
+      <input id="file" type="file" accept=".m3u,.m3u8,.txt"/>
+      <button class="full sec" onclick="sendFile()">上传本地 .m3u 文件</button>
+      <button class="full sec" style="margin-top:8px" onclick="resetSrc()">恢复内置精选源</button>
+    </div>
+    <div id="status"></div>
+  </div>
 </div>
 <script>
 const st = m => document.getElementById('status').textContent = m;
-async function sendUrl(){
-  const u = document.getElementById('url').value.trim();
-  if(!u){ st('请先输入订阅链接'); return; }
-  st('正在推送...');
-  const r = await fetch('/api/url',{method:'POST',body:u});
-  const j = await r.json(); st(j.msg);
+async function cmd(a){ const r=await fetch('/api/remote',{method:'POST',body:a}); const j=await r.json(); st(j.msg); }
+async function searchCh(){
+  const q=document.getElementById('q').value.trim();
+  const r=await fetch('/api/channels?q='+encodeURIComponent(q));
+  const arr=await r.json();
+  const el=document.getElementById('chList');
+  if(!arr.length){ el.innerHTML='<p style="text-align:center;margin:10px 0">无匹配频道</p>'; return; }
+  el.innerHTML=arr.map(function(c){var n=String(c.num).padStart(3,'0');var u=c.url.replace(/'/g,"\\'");return '<div class="item"><div><div>'+n+' '+c.name+'</div><div class="meta">'+c.group+(c.favorite?' · ★':'')+'</div></div><button onclick="play(\''+u+'\')">播放</button></div>';}).join('');
 }
-async function sendFile(){
-  const f = document.getElementById('file').files[0];
-  if(!f){ st('请先选择 .m3u / .m3u8 文件'); return; }
-  st('正在读取并上传...');
-  const text = await f.text();
-  const r = await fetch('/api/m3u',{method:'POST',body:text});
-  const j = await r.json(); st(j.msg);
+async function play(u){ const r=await fetch('/api/play',{method:'POST',body:u}); const j=await r.json(); st(j.msg); }
+async function loadSources(){
+  const r=await fetch('/api/sources'); const d=await r.json();
+  const el=document.getElementById('srcList');
+  if(!d.sources||!d.sources.length){ el.innerHTML='<p class="meta">暂无已保存的自定义订阅源</p>'; return; }
+  el.innerHTML=d.sources.map(function(s){var u=s.url.replace(/'/g,"\\'");var lbl=(s.url===d.activeUrl?'使用中':'切换');return '<div class="item"><div style="min-width:0;flex:1"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+s.name+'</div><div class="meta" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+s.url+'</div></div><button onclick="useSrc(\''+u+'\')">'+lbl+'</button><button class="danger" onclick="delSrc(\''+u+'\')">删</button></div>';}).join('');
 }
-async function resetSrc(){
-  st('正在恢复默认源...');
-  const r = await fetch('/api/reset',{method:'POST'});
-  const j = await r.json(); st(j.msg);
-}
+async function useSrc(u){ const r=await fetch('/api/url',{method:'POST',body:u}); const j=await r.json(); st(j.msg); loadSources(); }
+async function delSrc(u){ const r=await fetch('/api/sources/delete',{method:'POST',body:u}); const j=await r.json(); st(j.msg); loadSources(); }
+async function sendUrl(){ const u=document.getElementById('url').value.trim(); if(!u){st('请先输入订阅链接');return;} await useSrc(u); document.getElementById('url').value=''; }
+async function sendFile(){ const f=document.getElementById('file').files[0]; if(!f){st('请先选择文件');return;} const t=await f.text(); const r=await fetch('/api/m3u',{method:'POST',body:t}); const j=await r.json(); st(j.msg); }
+async function resetSrc(){ const r=await fetch('/api/reset',{method:'POST'}); const j=await r.json(); st(j.msg); loadSources(); }
+searchCh(); loadSources();
 </script>
 </body>
 </html>"""
