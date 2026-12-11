@@ -76,6 +76,8 @@ import com.livetelly.tv.SignatureMark
 import com.livetelly.tv.feature.marmot.epg.CatchupProtocol
 import com.livetelly.tv.feature.marmot.cinema.PublicDomainMovieRepository
 import com.livetelly.tv.feature.marmot.cinema.VodProgressStore
+import com.livetelly.tv.feature.marmot.cinema.VodHistoryStore
+import com.livetelly.tv.feature.marmot.iptv.ChannelDecoderMemory
 import com.livetelly.tv.feature.marmot.epg.EpgRepository
 import com.livetelly.tv.feature.marmot.iptv.AppConfigBackup
 import com.livetelly.tv.feature.marmot.iptv.GroupPreferenceStore
@@ -192,6 +194,10 @@ class MainActivity : AppCompatActivity() {
     private var currentCinemaMovie: PublicDomainMovieRepository.ClassicMovie? = null
     private var lastCinemaCategory: PublicDomainMovieRepository.CinemaCategory = PublicDomainMovieRepository.CinemaCategory.CN_CURATED
     private var pendingVodSeekMs: Long = 0L
+    private var currentCinemaEpisodes: List<PublicDomainMovieRepository.ClassicMovie> = emptyList()
+    private var currentCinemaEpisodeIndex: Int = -1
+    private var cinemaPlaybackSpeed: Float = 1.0f
+    private var currentChannelForceSoft: Boolean = false
     private val provinces = ArrayList<Live>()
     private var currentProvinceIndex = 0
     private var isChannelMenuShowing = false
@@ -233,6 +239,10 @@ class MainActivity : AppCompatActivity() {
         if (currentCinemaMovie != null) {
             saveCurrentCinemaProgress()
             currentCinemaMovie = null
+        currentCinemaEpisodes = emptyList()
+        currentCinemaEpisodeIndex = -1
+        cinemaPlaybackSpeed = 1.0f
+        exoPlayer?.setPlaybackSpeed(1.0f)
         }
         val vod = currentVod ?: return@Runnable
         val cid = extractCctvChannelId(vod.url)
@@ -370,7 +380,7 @@ class MainActivity : AppCompatActivity() {
         val renderersFactory = DefaultRenderersFactory(this)
             .setEnableDecoderFallback(true)
             .apply {
-                if (decoderSoftPreferred) {
+                if (decoderSoftPreferred || currentChannelForceSoft) {
                     setMediaCodecSelector(MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
                         val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
                         all.sortedByDescending { info ->
@@ -455,6 +465,13 @@ class MainActivity : AppCompatActivity() {
                     }
                     Player.STATE_ENDED -> {
                         mainHandler.removeCallbacks(bufferTimeoutRunnable)
+                        if (currentCinemaMovie != null && currentCinemaEpisodeIndex >= 0 && currentCinemaEpisodeIndex + 1 < currentCinemaEpisodes.size) {
+                            val nextIdx = currentCinemaEpisodeIndex + 1
+                            val nextEp = currentCinemaEpisodes[nextIdx]
+                            Toast.makeText(this@MainActivity, "即将自动连播下一集：${nextEp.title}", Toast.LENGTH_SHORT).show()
+                            playClassicCinemaMovie(nextEp, currentCinemaEpisodes, nextIdx)
+                            return
+                        }
                         mainHandler.removeCallbacks(noVideoWatchdogRunnable)
                         mainHandler.removeCallbacks(stallWatchdogRunnable)
                         val vod = currentVod ?: return
@@ -954,6 +971,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun playCurrent() {
         val vod = currentVod ?: return
+        val needSoft = ChannelDecoderMemory.shouldUseSoftDecoder(this, vod.url)
+        if (needSoft != currentChannelForceSoft) {
+            currentChannelForceSoft = needSoft
+            exoPlayer?.release()
+            exoPlayer = null
+        }
         mainHandler.removeCallbacks(switchChannelRunnable)
         mainHandler.removeCallbacks(sniffTimeoutRunnable)
         mainHandler.removeCallbacks(bufferTimeoutRunnable)
@@ -1558,6 +1581,14 @@ $scriptTags
             isCurrent = currentCinemaMovie != null,
             level = -109
         )
+        val speedItem = if (currentCinemaMovie != null) {
+            HzItem(
+                name = "⏩ 播放倍速：${cinemaPlaybackSpeed}x",
+                action = "__CYCLE_CINEMA_SPEED__",
+                isCurrent = cinemaPlaybackSpeed != 1.0f,
+                level = -109
+            )
+        } else null
         val epgGuideItem = HzItem(
             name = "📅 今日节目单 / 回看",
             action = "__EPG_SCHEDULE__",
@@ -1591,6 +1622,7 @@ $scriptTags
             add(m3uItem)
             add(refreshItem)
             add(cinemaItem)
+            if (speedItem != null) add(speedItem)
             add(epgGuideItem)
             add(groupMgrItem)
             add(aboutItem)
@@ -1616,6 +1648,7 @@ $scriptTags
                 "__REFRESH_PUBLIC_SOURCES__" -> refreshPublicSourcesAsync()
                 "__OPEN_CINEMA__" -> showClassicCinemaDialog()
                 "__EXIT_CINEMA__" -> exitCinemaModeToLive()
+                "__CYCLE_CINEMA_SPEED__" -> cycleCinemaPlaybackSpeed()
                 "__EPG_SCHEDULE__" -> showEpgScheduleDialog()
                 "__MANAGE_GROUPS__" -> showGroupManagerDialog()
                 "__ABOUT_AND_UPDATE__" -> showAboutAndUpdateDialog()
@@ -1810,8 +1843,22 @@ $scriptTags
                 currentVod?.let { toggleFavoriteForVod(it, fromDrawer = false) }
                 return true
             }
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> return goNext(if (invertUpDown) "down" else "up")
-            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> return goNext(if (invertUpDown) "up" else "down")
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP -> {
+                if (currentCinemaMovie != null && currentCinemaEpisodes.size > 1 && currentCinemaEpisodeIndex > 0) {
+                    val prev = currentCinemaEpisodeIndex - 1
+                    playClassicCinemaMovie(currentCinemaEpisodes[prev], currentCinemaEpisodes, prev)
+                    return true
+                }
+                return goNext(if (invertUpDown) "down" else "up")
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                if (currentCinemaMovie != null && currentCinemaEpisodes.size > 1 && currentCinemaEpisodeIndex in 0 until currentCinemaEpisodes.size - 1) {
+                    val next = currentCinemaEpisodeIndex + 1
+                    playClassicCinemaMovie(currentCinemaEpisodes[next], currentCinemaEpisodes, next)
+                    return true
+                }
+                return goNext(if (invertUpDown) "up" else "down")
+            }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
                 if (currentCinemaMovie != null) {
                     seekCinemaVodBy(-15_000L)
@@ -2286,6 +2333,35 @@ $scriptTags
                     }
                 }
                 ok
+            },
+            onSearchCinema = { q ->
+                val list = if (q.isBlank()) {
+                    PublicDomainMovieRepository.CNTV_CURATED_CLASSICS
+                } else {
+                    PublicDomainMovieRepository.searchMoviesSync(q, 20)
+                }
+                list.map {
+                    LanM3uServer.RemoteCinemaItem(
+                        identifier = it.identifier,
+                        title = it.title,
+                        year = it.year,
+                        runtime = it.runtime,
+                        sourceType = it.sourceType,
+                        pageUrl = it.pageUrl
+                    )
+                }
+            },
+            onPlayCinema = { item ->
+                val movie = PublicDomainMovieRepository.ClassicMovie(
+                    identifier = item.identifier,
+                    title = item.title,
+                    year = item.year,
+                    runtime = item.runtime,
+                    sourceType = item.sourceType,
+                    pageUrl = item.pageUrl
+                )
+                runOnUiThread { playClassicCinemaMovie(movie) }
+                true
             }
         )
         val port = runCatching { server.start() }.getOrDefault(-1)
@@ -2543,9 +2619,10 @@ $scriptTags
 
     private fun recoverCorruptedVideoDecoder(reason: String) {
         val vod = currentVod ?: return
-        if (!decoderSoftPreferred && decoderRecoverAttemptsForGen >= 1) {
-            decoderSoftPreferred = true
-            Toast.makeText(this, "检测到硬件解码异常（$reason），已自动切换软解兼容模式", Toast.LENGTH_SHORT).show()
+        if (!decoderSoftPreferred && !currentChannelForceSoft && decoderRecoverAttemptsForGen >= 1) {
+            currentChannelForceSoft = true
+            ChannelDecoderMemory.markSoftPreferred(this, vod.url)
+            Toast.makeText(this, "检测到硬件解码异常（$reason），已为本频道记住软解兼容模式", Toast.LENGTH_SHORT).show()
         } else {
             Toast.makeText(this, "正在重置视频解码器（$reason）...", Toast.LENGTH_SHORT).show()
         }
@@ -2567,6 +2644,10 @@ $scriptTags
 
     private fun toggleDecoderMode() {
         decoderSoftPreferred = !decoderSoftPreferred
+        currentChannelForceSoft = false
+        if (!decoderSoftPreferred) {
+            currentVod?.let { ChannelDecoderMemory.clearSoftPreferred(this, it.url) }
+        }
         getSharedPreferences("livetelly_prefs", MODE_PRIVATE)
             .edit()
             .putBoolean("decoder_soft_preferred", decoderSoftPreferred)
@@ -2777,7 +2858,11 @@ $scriptTags
 
         lifecycleScope.launch {
             val movies = withContext(Dispatchers.IO) {
-                PublicDomainMovieRepository.fetchCategoryMoviesSync(category, searchKeyword)
+                if (category == PublicDomainMovieRepository.CinemaCategory.RECENT && searchKeyword.isBlank()) {
+                    VodHistoryStore.loadAll(this@MainActivity)
+                } else {
+                    PublicDomainMovieRepository.fetchCategoryMoviesSync(category, searchKeyword)
+                }
             }
             if (isFinishing || isDestroyed) return@launch
             if (movies.isEmpty()) {
@@ -2864,14 +2949,27 @@ $scriptTags
             androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
                 .setTitle("🎬 ${album.title}（共 ${episodes.size} 集）")
                 .setItems(labels) { _, which ->
-                    playClassicCinemaMovie(episodes[which])
+                    playClassicCinemaMovie(episodes[which], episodes, which)
                 }
                 .setNegativeButton("返回片库") { _, _ -> showClassicCinemaDialog(PublicDomainMovieRepository.CinemaCategory.CN_DRAMA) }
                 .show()
         }
     }
 
-    private fun playClassicCinemaMovie(movie: PublicDomainMovieRepository.ClassicMovie) {
+    private fun cycleCinemaPlaybackSpeed() {
+        val speeds = listOf(1.0f, 1.25f, 1.5f, 2.0f)
+        val nextIdx = (speeds.indexOf(cinemaPlaybackSpeed) + 1) % speeds.size
+        cinemaPlaybackSpeed = speeds[nextIdx]
+        exoPlayer?.setPlaybackSpeed(cinemaPlaybackSpeed)
+        Toast.makeText(this, "点播倍速：${cinemaPlaybackSpeed}x", Toast.LENGTH_SHORT).show()
+        showCinemaVodOsd("当前倍速 ${cinemaPlaybackSpeed}x  ·  OK 暂停  ·  ←→ 跳转 15 秒")
+    }
+
+    private fun playClassicCinemaMovie(
+        movie: PublicDomainMovieRepository.ClassicMovie,
+        episodes: List<PublicDomainMovieRepository.ClassicMovie> = emptyList(),
+        episodeIndex: Int = -1
+    ) {
         val isArchive = movie.sourceType == PublicDomainMovieRepository.SOURCE_ARCHIVE
         Toast.makeText(this, "正在解析片源：${movie.title} ...", Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
@@ -2889,6 +2987,9 @@ $scriptTags
                 return@launch
             }
             currentCinemaMovie = movie
+            currentCinemaEpisodes = episodes
+            currentCinemaEpisodeIndex = episodeIndex
+            VodHistoryStore.record(this@MainActivity, movie)
             pendingVodSeekMs = VodProgressStore.load(this@MainActivity, movie.identifier)
             activePlayGeneration++
             decoderRecoverAttemptsForGen = 0

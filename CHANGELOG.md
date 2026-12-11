@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.7.0 (2026-12-11)
+- **视界影院 2.0 (`VodHistoryStore`, `MainActivity`)**:
+  - **🕒 最近观看 / 追剧历史**：新增「🕒 最近观看」独立分类标签，自动记录最近播放的 20 部影片/剧集（自动去重置顶），一键接着上次继续看。
+  - **选集自动连播 & `↑/↓` 播控切集**：观看《央视热剧》或《经典动画》分集时，本集播完自动连播下一集；播放中按遥控器 `↑/↓` 键直接切换上一集/下一集。
+  - **点播播放倍速**：影院点播状态下按 `MENU` 新增「⏩ 播放倍速」快捷项，支持 `1.0x / 1.25x / 1.5x / 2.0x` 一键循环切换。
+- **手机 `:8989` 控制台联动「搜片推电视」(`LanM3uServer`)**:
+  - 新增 `/api/cinema/search` 与 `/api/cinema/play` 局域网接口及手机网页端「🎬 视界影院搜片推电视」卡片，手机端输入中文搜索纪录片/剧集/老电影后点击即可推送到电视直接开播。
+- **按频道记住软解策略 (`ChannelDecoderMemory`)**:
+  - 当某频道在硬解模式下触发花屏/丢帧看门狗自动降级软解时，按频道记住该策略，下次切回该台直接启用软解秒开；手动切回硬解优先时自动清除记忆。
+- **Unit Tests**: Added `CinemaV2AndDecoderMemoryTest` covering `VodHistoryStore`, `ChannelDecoderMemory`, and loopback HTTP tests for `LanM3uServer` cinema search/push endpoints (36/36 passing).
+- **Release Artifact**: `LiveTelly-v1.7.0-release.apk` (`3.56 MB`, SHA-256 `8481735294a71ffabc771b90d0879fd6e966bded0872d1d3faca66b2e07ef942`).
+
 ## v1.6.2 (2026-12-11)
 - **Fix CNTV Cinema HLS Sub-Playlist 404 (`PublicDomainMovieRepository`)**: Switched CNTV stream resolution to prioritize `manifest.hls_h5e_url` (`dh5.cntv.cdn20.com/asp/h5e/hls/main/...`, supporting unencrypted 720p & 1080p VOD `.ts` segments) over the deprecated legacy `hls_url` (`hls.cntv.cdn20.com/asp/hls/main/...` whose `2000.m3u8` sub-playlist returns HTTP 404).
 - **Release Artifact**: `LiveTelly-v1.6.2-release.apk` (`3.56 MB`, SHA-256 `b960887d1331b1c323b218901c5c6e85d0f2f875599e6b98deb2928ca7bac8ee`).

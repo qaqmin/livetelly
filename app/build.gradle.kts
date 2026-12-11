@@ -21,8 +21,8 @@ android {
         applicationId = (project.findProperty("applicationId") as? String) ?: "com.livetelly.tv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.6.2"
+        versionCode = 13
+        versionName = "1.7.0"
         buildConfigField("String", "AUTHOR", "\"qaqmin\"")
         buildConfigField("String", "REPO_URL", "\"https://github.com/qaqmin/livetelly\"")
         buildConfigField("String", "MIRROR_URL", "\"https://codeberg.org/min09577/livetelly\"")

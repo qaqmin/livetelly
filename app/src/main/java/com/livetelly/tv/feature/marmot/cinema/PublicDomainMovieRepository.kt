@@ -34,6 +34,7 @@ object PublicDomainMovieRepository {
     )
 
     enum class CinemaCategory(val id: String, val label: String) {
+        RECENT("recent", "🕒 最近观看"),
         CN_CURATED("cn_curated", "国内精选"),
         CN_DRAMA("cn_drama", "央视热剧"),
         CN_DOC("cn_doc", "纪录片库"),

@@ -31,8 +31,19 @@ class LanM3uServer(
     private val onListGroups: () -> List<RemoteGroupItem> = { emptyList() },
     private val onToggleGroupAction: (String, String) -> Boolean = { _, _ -> false },
     private val onExportBackup: () -> String = { "{}" },
-    private val onImportBackup: (String) -> Boolean = { false }
+    private val onImportBackup: (String) -> Boolean = { false },
+    private val onSearchCinema: (String) -> List<RemoteCinemaItem> = { emptyList() },
+    private val onPlayCinema: (RemoteCinemaItem) -> Boolean = { false }
 ) {
+    data class RemoteCinemaItem(
+        val identifier: String,
+        val title: String,
+        val year: String = "",
+        val runtime: String = "",
+        val sourceType: String = "cntv_guid",
+        val pageUrl: String = ""
+    )
+
     data class RemoteChannelItem(
         val num: Int,
         val group: String,
@@ -201,6 +212,30 @@ class LanM3uServer(
                         onResetRequested()
                         writeResponse(out, 200, "application/json; charset=utf-8", """{"ok":true,"msg":"已恢复内置精选直播源"}""")
                     }
+                    method == "GET" && path == "/api/cinema/search" -> {
+                        val q = parseQueryParam(query, "q")
+                        val items = onSearchCinema(q).take(20)
+                        writeResponse(out, 200, "application/json; charset=utf-8", GsonHolder.DEFAULT.toJson(items))
+                    }
+                    method == "POST" && path == "/api/cinema/play" -> {
+                        val parsed = runCatching {
+                            val obj = org.json.JSONObject(bodyText)
+                            RemoteCinemaItem(
+                                identifier = obj.optString("identifier").ifBlank { obj.optString("id") },
+                                title = obj.optString("title"),
+                                year = obj.optString("year"),
+                                runtime = obj.optString("runtime"),
+                                sourceType = obj.optString("sourceType", "cntv_guid"),
+                                pageUrl = obj.optString("pageUrl")
+                            )
+                        }.getOrNull()
+                        val ok = parsed != null && parsed.identifier.isNotBlank() && onPlayCinema(parsed)
+                        val respObj = org.json.JSONObject().apply {
+                            put("ok", ok)
+                            put("msg", if (ok) "已推送到电视播放：${parsed!!.title}" else "推送播放失败")
+                        }
+                        writeResponse(out, if (ok) 200 else 400, "application/json; charset=utf-8", respObj.toString())
+                    }
                     else -> {
                         writeResponse(out, 404, "text/plain; charset=utf-8", "Not Found")
                     }
@@ -300,6 +335,14 @@ button.danger{background:#7F1D1D;color:#FECACA;padding:6px 10px;font-size:12px}
     <div id="chList" class="list"></div>
   </div>
   <div class="card">
+    <h2>🎬 视界影院搜片推电视</h2>
+    <div style="display:flex;gap:8px">
+      <input id="cq" type="text" placeholder="搜纪录片/电视剧/电影（如 航拍中国、西游记）" style="margin:0;flex:1"/>
+      <button onclick="searchCinema()">搜片</button>
+    </div>
+    <div id="cinemaList" class="list" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
     <h2>多订阅源管理 &amp; 本地上传</h2>
     <input id="url" type="text" placeholder="输入新的 M3U 订阅链接 https://..."/>
     <button class="full" onclick="sendUrl()">添加并切换至该订阅</button>
@@ -340,7 +383,23 @@ async function sendFile(){ const f=document.getElementById('file').files[0]; if(
 async function resetSrc(){ const r=await fetch('/api/reset',{method:'POST'}); const j=await r.json(); st(j.msg); loadSources(); }
 async function downloadBackup(){ const r=await fetch('/api/backup'); const t=await r.text(); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([t],{type:'application/json'})); a.download='livetelly-backup.json'; a.click(); st('已导出配置文件'); }
 async function restoreBackup(){ const f=document.getElementById('bakFile').files[0]; if(!f){st('请先选择备份 JSON 文件');return;} const t=await f.text(); const r=await fetch('/api/restore',{method:'POST',body:t}); const j=await r.json(); st(j.msg); loadSources(); }
-searchCh(); loadSources();
+async function searchCinema(){
+  const q=document.getElementById('cq').value.trim();
+  st(q?'正在搜索片库...':'正在加载国内精选...');
+  const r=await fetch('/api/cinema/search?q='+encodeURIComponent(q));
+  const arr=await r.json();
+  const el=document.getElementById('cinemaList');
+  if(!arr.length){ el.innerHTML='<p class="meta" style="text-align:center">未找到匹配影片</p>'; st('未找到匹配影片'); return; }
+  window._cinemaItems=arr;
+  el.innerHTML=arr.map(function(m,i){return '<div class="item"><div style="min-width:0;flex:1"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+m.title+'</div><div class="meta">'+(m.year||'')+(m.runtime?' · '+m.runtime:'')+'</div></div><button onclick="pushCinema('+i+')">推电视播</button></div>';}).join('');
+  st('找到 '+arr.length+' 项，点击即可推送电视播放');
+}
+async function pushCinema(idx){
+  const m=(window._cinemaItems||[])[idx]; if(!m) return;
+  const r=await fetch('/api/cinema/play',{method:'POST',body:JSON.stringify(m)});
+  const j=await r.json(); st(j.msg);
+}
+searchCh(); loadSources(); searchCinema();
 </script>
 </body>
 </html>"""

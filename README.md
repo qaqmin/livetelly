@@ -78,6 +78,13 @@ Of course, it is entirely voluntary — please don't feel any pressure. If you f
 
 ---
 
+## 🆕 v1.7.0 — Cinema 2.0 (History, Auto-Next, Speed), Mobile Cinema Push & Per-Channel Soft-Decode Memory
+
+> - **Cinema 2.0**: Added **🕒 最近观看** (recent watch history), auto-next episode playback + `↑/↓` episode switching, and `1.0x / 1.25x / 1.5x / 2.0x` playback speed in MENU.
+> - **Mobile `:8989` Cinema Search & Push**: Search CNTV documentaries, dramas, and classics on your phone and push them straight to your TV via `/api/cinema/search` and `/api/cinema/play`.
+> - **Per-Channel Decoder Memory (`ChannelDecoderMemory`)**: Remembers channels that triggered hardware-decoder watchdog fallback so returning to them opens directly in software mode without momentary artifacts.
+> - **Release Artifact**: `LiveTelly-v1.7.0-release.apk` (`3.56 MB`, SHA-256 `8481735294a71ffabc771b90d0879fd6e966bded0872d1d3faca66b2e07ef942`).
+
 ## 🆕 v1.6.2 — Fix CNTV Cinema 1080p/720p HLS Playback (`hls_h5e_url`)
 
 > - **CNTV Direct HLS Fix**: Prioritizes `manifest.hls_h5e_url` (`dh5.cntv.cdn20.com/asp/h5e/hls/main/...`) for 720p/1080p China-CDN playback, resolving the HTTP 404 sub-playlist error on legacy `hls_url` caught during Dangbei DBBOX-A2 testing.
