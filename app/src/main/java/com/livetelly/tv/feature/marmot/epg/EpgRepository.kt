@@ -125,6 +125,18 @@ object EpgRepository {
         return resolveSnapshot(list, parseMinutesOfDay(hhmm))
     }
 
+
+    /** 获取某频道当日完整 EPG 节目表（优先命中按天内存缓存）。 */
+    fun fetchDayProgramsSync(rawChannelName: String, nowDate: Date = Date()): List<EpgProgram> {
+        val norm = normalizeChannelName(rawChannelName)
+        if (norm.isBlank()) return emptyList()
+        val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(nowDate)
+        val cacheKey = "$norm|$dateStr"
+        dayCache[cacheKey]?.let { return it }
+        fetchSnapshotSync(rawChannelName, nowDate)
+        return dayCache[cacheKey].orEmpty()
+    }
+
     fun fetchSnapshotSync(rawChannelName: String, nowDate: Date = Date()): EpgSnapshot? {
         val norm = normalizeChannelName(rawChannelName)
         if (norm.isBlank()) return null

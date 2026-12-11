@@ -27,7 +27,11 @@ class LanM3uServer(
     private val onPlayChannelUrl: (String) -> Boolean = { false },
     private val onRemoteAction: (String) -> Boolean = { false },
     private val onListSources: () -> RemoteSourcesState = { RemoteSourcesState("", emptyList()) },
-    private val onDeleteSource: (String) -> Unit = {}
+    private val onDeleteSource: (String) -> Unit = {},
+    private val onListGroups: () -> List<RemoteGroupItem> = { emptyList() },
+    private val onToggleGroupAction: (String, String) -> Boolean = { _, _ -> false },
+    private val onExportBackup: () -> String = { "{}" },
+    private val onImportBackup: (String) -> Boolean = { false }
 ) {
     data class RemoteChannelItem(
         val num: Int,
@@ -35,6 +39,13 @@ class LanM3uServer(
         val name: String,
         val url: String,
         val favorite: Boolean
+    )
+
+    data class RemoteGroupItem(
+        val name: String,
+        val count: Int,
+        val hidden: Boolean,
+        val pinned: Boolean
     )
 
     data class RemoteSourcesState(
@@ -139,6 +150,24 @@ class LanM3uServer(
                         val action = bodyText.trim().lowercase()
                         val ok = onRemoteAction(action)
                         val json = if (ok) """{"ok":true,"msg":"指令已发送"}""" else """{"ok":false,"msg":"不支持的遥控指令"}"""
+                        writeResponse(out, if (ok) 200 else 400, "application/json; charset=utf-8", json)
+                    }
+                    method == "GET" && path == "/api/groups" -> {
+                        writeResponse(out, 200, "application/json; charset=utf-8", GsonHolder.DEFAULT.toJson(onListGroups()))
+                    }
+                    method == "POST" && path == "/api/groups/toggle" -> {
+                        val action = bodyText.substringBefore("|").trim()
+                        val gName = bodyText.substringAfter("|", "").trim()
+                        val ok = gName.isNotEmpty() && onToggleGroupAction(action, gName)
+                        val json = if (ok) """{"ok":true,"msg":"分组设置已更新"}""" else """{"ok":false,"msg":"参数无效"}"""
+                        writeResponse(out, if (ok) 200 else 400, "application/json; charset=utf-8", json)
+                    }
+                    method == "GET" && path == "/api/backup" -> {
+                        writeResponse(out, 200, "application/json; charset=utf-8", onExportBackup())
+                    }
+                    method == "POST" && path == "/api/restore" -> {
+                        val ok = onImportBackup(bodyText)
+                        val json = if (ok) """{"ok":true,"msg":"配置已恢复，电视正在刷新..."}""" else """{"ok":false,"msg":"备份 JSON 格式无效"}"""
                         writeResponse(out, if (ok) 200 else 400, "application/json; charset=utf-8", json)
                     }
                     method == "GET" && path == "/api/sources" -> {
@@ -279,6 +308,9 @@ button.danger{background:#7F1D1D;color:#FECACA;padding:6px 10px;font-size:12px}
       <input id="file" type="file" accept=".m3u,.m3u8,.txt"/>
       <button class="full sec" onclick="sendFile()">上传本地 .m3u 文件</button>
       <button class="full sec" style="margin-top:8px" onclick="resetSrc()">恢复内置精选源</button>
+      <button class="full sec" style="margin-top:8px" onclick="downloadBackup()">导出配置备份 (JSON)</button>
+      <input id="bakFile" type="file" accept=".json" style="margin-top:8px"/>
+      <button class="full sec" onclick="restoreBackup()">导入配置恢复</button>
     </div>
     <div id="status"></div>
   </div>
@@ -306,6 +338,8 @@ async function delSrc(u){ const r=await fetch('/api/sources/delete',{method:'POS
 async function sendUrl(){ const u=document.getElementById('url').value.trim(); if(!u){st('请先输入订阅链接');return;} await useSrc(u); document.getElementById('url').value=''; }
 async function sendFile(){ const f=document.getElementById('file').files[0]; if(!f){st('请先选择文件');return;} const t=await f.text(); const r=await fetch('/api/m3u',{method:'POST',body:t}); const j=await r.json(); st(j.msg); }
 async function resetSrc(){ const r=await fetch('/api/reset',{method:'POST'}); const j=await r.json(); st(j.msg); loadSources(); }
+async function downloadBackup(){ const r=await fetch('/api/backup'); const t=await r.text(); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([t],{type:'application/json'})); a.download='livetelly-backup.json'; a.click(); st('已导出配置文件'); }
+async function restoreBackup(){ const f=document.getElementById('bakFile').files[0]; if(!f){st('请先选择备份 JSON 文件');return;} const t=await f.text(); const r=await fetch('/api/restore',{method:'POST',body:t}); const j=await r.json(); st(j.msg); loadSources(); }
 searchCh(); loadSources();
 </script>
 </body>

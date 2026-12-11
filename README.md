@@ -78,6 +78,13 @@ Of course, it is entirely voluntary — please don't feel any pressure. If you f
 
 ---
 
+## 🆕 v1.5.0 — EPG Schedule & Catch-Up Replay, Group Management, Config Backup & CI
+
+> - **Full-Day EPG Schedule & Catch-Up Replay**: Press `GUIDE` or open **📅 今日节目单 / 回看** in MENU to browse today's full schedule and replay past shows on `catchup` / `playseek`-enabled IPTV streams (`CatchupProtocol`).
+> - **Group Hide & Pin Management**: Hide unwanted groups or pin favorite groups via **📂 分组管理** on TV or remotely via the LAN phone console (`GroupPreferenceStore`).
+> - **One-Click JSON Backup & Restore + GitHub Actions CI**: Export/restore all settings & M3U sources via `livetelly-backup.json` in the LAN console (`AppConfigBackup`), plus automated `.github/workflows/android-ci.yml` unit-test & build CI.
+> - **Release Artifact**: `LiveTelly-v1.5.0-release.apk` (`3.5 MB`, SHA-256 `84ac7d891a346d43c35aa4e89dddd8d875cd6e242606635ba3d56950e055ed03`).
+
 ## 🆕 v1.4.0 — One-Click TV OTA, Drawer EPG, Decoder Switch & LAN Phone Remote Console
 
 > - **One-Click TV OTA Install**: In-app streaming APK download with progress bar and automatic system installer launch (`OtaApkDownloader` + `FileProvider`), plus QR download fallback.

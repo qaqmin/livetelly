@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.5.0 (2026-12-11)
+- **Full-Day EPG Schedule & Catch-Up / Time-Shift Replay (`CatchupProtocol`)**: Added **📅 今日节目单 / 回看** in MENU and bound remote `KEYCODE_GUIDE` to display today's full EPG program list with live `[正在播出]` highlighting; supports `catchup="append"`, `catchup="default"`, and `playseek` replay URLs for catch-up enabled IPTV streams.
+- **Channel Group Management (`GroupPreferenceStore`)**: Added **📂 分组管理** in MENU (plus `/api/groups` & `/api/groups/toggle` in the LAN phone console) to hide unwanted groups or pin favorite groups right below My Favorites, with automatic safety fallback if all groups are hidden.
+- **One-Click JSON Config Backup & Restore (`AppConfigBackup`)**: Added `/api/backup` and `/api/restore` to the LAN phone console (`:8989`) to export or restore all personal settings (active & saved M3U sources, hidden/pinned groups, decoder mode, auto-switch, invert up/down, boot auto-start) in a single `livetelly-backup.json` file.
+- **Automated CI Pipeline**: Added `.github/workflows/android-ci.yml` running `./gradlew testDebugUnitTest assembleDebug` automatically on JDK 17 for every push and PR.
+- **Tests & Release Verification**: Added `CatchupProtocolTest`, `GroupPreferenceStoreTest`, and `AppConfigBackupTest`; verified R8-shrunk release APK (`3.5 MB`) on Android 14 emulator with zero crashes.
+- **Release Artifact**: `LiveTelly-v1.5.0-release.apk` (`3.5 MB`, SHA-256 `84ac7d891a346d43c35aa4e89dddd8d875cd6e242606635ba3d56950e055ed03`).
+
 ## v1.4.0 (2026-12-11)
 - **TV-Native One-Click OTA Download & Install (`OtaApkDownloader` + `FileProvider`)**: Added in-app streaming APK download with live progress bar and automatic system package-installer launch directly from the **检查更新** dialog (while retaining QR code download as fallback).
 - **Drawer Inline EPG Preview (`ChannelAdapter` + `EpgRepository`)**: Channel drawer rows now display the currently airing EPG program directly beneath each channel title via instant memory cache lookup + background group prefetch.

@@ -33,3 +33,5 @@
 -keep class com.livetelly.tv.feature.marmot.iptv.IptvSourceRepository$SavedM3uSource { *; }
 -keep class com.livetelly.tv.feature.marmot.iptv.LanM3uServer$RemoteChannelItem { *; }
 -keep class com.livetelly.tv.feature.marmot.iptv.LanM3uServer$RemoteSourcesState { *; }
+-keep class com.livetelly.tv.feature.marmot.iptv.AppConfigBackup$BackupPayload { *; }
+-keep class com.livetelly.tv.feature.marmot.iptv.LanM3uServer$RemoteGroupItem { *; }

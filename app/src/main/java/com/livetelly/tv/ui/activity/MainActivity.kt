@@ -71,7 +71,10 @@ import com.livetelly.tv.feature.marmot.iptv.ChannelHealthFilter
 import com.livetelly.tv.feature.marmot.iptv.FavoriteChannelStore
 import com.livetelly.tv.BuildConfig
 import com.livetelly.tv.SignatureMark
+import com.livetelly.tv.feature.marmot.epg.CatchupProtocol
 import com.livetelly.tv.feature.marmot.epg.EpgRepository
+import com.livetelly.tv.feature.marmot.iptv.AppConfigBackup
+import com.livetelly.tv.feature.marmot.iptv.GroupPreferenceStore
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import com.livetelly.tv.feature.marmot.update.OtaApkDownloader
 import com.livetelly.tv.feature.marmot.update.UpdateChecker
@@ -1482,11 +1485,23 @@ $scriptTags
             isCurrent = false,
             level = -109
         )
+        val epgGuideItem = HzItem(
+            name = "📅 今日节目单 / 回看",
+            action = "__EPG_SCHEDULE__",
+            isCurrent = false,
+            level = -110
+        )
+        val groupMgrItem = HzItem(
+            name = "📂 分组管理",
+            action = "__MANAGE_GROUPS__",
+            isCurrent = false,
+            level = -111
+        )
         val aboutItem = HzItem(
             name = "关于与更新",
             action = "__ABOUT_AND_UPDATE__",
             isCurrent = false,
-            level = -110
+            level = -112
         )
         val extraItems = buildList {
             if (curVod != null) add(favItem)
@@ -1502,6 +1517,8 @@ $scriptTags
             add(subItem)
             add(m3uItem)
             add(refreshItem)
+            add(epgGuideItem)
+            add(groupMgrItem)
             add(aboutItem)
         }
         val items = baseItems + extraItems
@@ -1523,6 +1540,8 @@ $scriptTags
                 "__TOGGLE_BOOT_START__" -> toggleBootAutoStart()
                 "__MANAGE_M3U_SOURCE__" -> showChannelM3uSourceDialog()
                 "__REFRESH_PUBLIC_SOURCES__" -> refreshPublicSourcesAsync()
+                "__EPG_SCHEDULE__" -> showEpgScheduleDialog()
+                "__MANAGE_GROUPS__" -> showGroupManagerDialog()
                 "__ABOUT_AND_UPDATE__" -> showAboutAndUpdateDialog()
                 else -> provider.switchTo(item) { AppLog.i(TAG, "切换画质/线路：${item.name}") }
             }
@@ -1689,6 +1708,7 @@ $scriptTags
             }
             KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_SETTINGS -> { showQualityMenu(); return true }
             KeyEvent.KEYCODE_LAST_CHANNEL -> { recallPreviousChannel(); return true }
+            KeyEvent.KEYCODE_GUIDE -> { showEpgScheduleDialog(); return true }
             KeyEvent.KEYCODE_BOOKMARK -> {
                 currentVod?.let { toggleFavoriteForVod(it, fromDrawer = false) }
                 return true
@@ -2126,6 +2146,36 @@ $scriptTags
             },
             onDeleteSource = { delUrl ->
                 IptvSourceRepository.removeSavedSource(this, delUrl)
+            },
+            onListGroups = {
+                val hidden = GroupPreferenceStore.getHiddenGroups(this)
+                val pinned = GroupPreferenceStore.getPinnedGroups(this)
+                provinces.filter { it.tag != "btelly_favorites" }.map { g ->
+                    LanM3uServer.RemoteGroupItem(
+                        name = g.name,
+                        count = g.vods.size,
+                        hidden = hidden.contains(g.name),
+                        pinned = pinned.contains(g.name)
+                    )
+                }
+            },
+            onToggleGroupAction = { action, gName ->
+                when (action) {
+                    "hide" -> { GroupPreferenceStore.toggleHiddenGroup(this, gName); runOnUiThread { applyGroupPrefsAndRefreshDrawer() }; true }
+                    "pin" -> { GroupPreferenceStore.togglePinnedGroup(this, gName); runOnUiThread { applyGroupPrefsAndRefreshDrawer() }; true }
+                    else -> false
+                }
+            },
+            onExportBackup = { AppConfigBackup.exportJson(this) },
+            onImportBackup = { json ->
+                val ok = AppConfigBackup.importJson(this, json)
+                if (ok) {
+                    runOnUiThread {
+                        Toast.makeText(this, "配置已从手机恢复，正在刷新...", Toast.LENGTH_SHORT).show()
+                        refreshPublicSourcesAsync()
+                    }
+                }
+                ok
             }
         )
         val port = runCatching { server.start() }.getOrDefault(-1)
@@ -2393,5 +2443,123 @@ $scriptTags
         exoPlayer = null
         initNativePlayer()
         currentVod?.let { playCurrent() }
+    }
+
+    // ==================== v1.5.0: 今日节目单与回看 / 分组隐藏置顶管理 ====================
+
+    private fun showEpgScheduleDialog() {
+        val vod = currentVod
+        if (vod == null) {
+            Toast.makeText(this, "当前未播放频道", Toast.LENGTH_SHORT).show()
+            return
+        }
+        Toast.makeText(this, "正在获取 ${vod.name} 今日节目单...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val programs = withContext(Dispatchers.IO) {
+                EpgRepository.fetchDayProgramsSync(vod.name)
+            }
+            if (programs.isEmpty()) {
+                Toast.makeText(this@MainActivity, "${vod.name} 暂无今日 EPG 节目单", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val nowSnap = EpgRepository.getCachedSnapshotNow(vod.name)
+            val labels = programs.map { p ->
+                val isNow = nowSnap != null && p.start == nowSnap.current.start && p.title == nowSnap.current.title
+                val prefix = if (isNow) "▶ [正在播出] " else "    "
+                "$prefix${p.start}-${p.end}  ${p.title}"
+            }.toTypedArray()
+
+            val canCatchup = CatchupProtocol.supportsCatchup(vod)
+            val titleSuffix = if (canCatchup) "（支持点击回看）" else "（仅预览）"
+            androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
+                .setTitle("📅 ${vod.name} 今日节目单$titleSuffix")
+                .setItems(labels) { _, which ->
+                    val chosen = programs.getOrNull(which) ?: return@setItems
+                    if (!canCatchup) {
+                        Toast.makeText(this@MainActivity, "当前直播源未提供 catchup 回看协议", Toast.LENGTH_SHORT).show()
+                        return@setItems
+                    }
+                    val baseUrl = vod.backupUrls.getOrNull(currentDirectLineIndex) ?: vod.url
+                    val catchupUrl = CatchupProtocol.buildCatchupUrl(
+                        baseUrl = baseUrl,
+                        catchupMode = vod.catchupMode,
+                        catchupSource = vod.catchupSource,
+                        dateYmd = CatchupProtocol.todayYmd(),
+                        startHhmm = chosen.start,
+                        endHhmm = chosen.end
+                    )
+                    if (catchupUrl != null) {
+                        Toast.makeText(this@MainActivity, "正在回看：${chosen.title} (${chosen.start})", Toast.LENGTH_SHORT).show()
+                        playNativeStream(
+                            streamUrl = catchupUrl,
+                            referer = vod.urlReferers[baseUrl] ?: currentDirectReferer,
+                            origin = currentDirectOrigin,
+                            userAgent = vod.urlUserAgents[baseUrl] ?: currentDirectUserAgent
+                        )
+                    }
+                }
+                .setNegativeButton("关闭", null)
+                .show()
+        }
+    }
+
+    private fun showGroupManagerDialog() {
+        val nonFav = provinces.filter { it.tag != "btelly_favorites" }
+        if (nonFav.isEmpty()) {
+            Toast.makeText(this, "暂无可管理的频道分组", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val hidden = GroupPreferenceStore.getHiddenGroups(this)
+        val pinned = GroupPreferenceStore.getPinnedGroups(this)
+        val items = nonFav.map { g ->
+            val flags = buildList {
+                if (pinned.contains(g.name)) add("置顶")
+                if (hidden.contains(g.name)) add("已隐藏")
+            }.joinToString("/")
+            if (flags.isNotEmpty()) "${g.name}（${g.vods.size}） [$flags]" else "${g.name}（${g.vods.size}）"
+        }.toTypedArray()
+
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("📂 频道分组管理（点击切换置顶/隐藏）")
+            .setItems(items) { _, idx ->
+                val g = nonFav.getOrNull(idx) ?: return@setItems
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(g.name)
+                    .setItems(arrayOf(
+                        if (pinned.contains(g.name)) "取消置顶" else "置顶该分组",
+                        if (hidden.contains(g.name)) "取消隐藏" else "隐藏该分组"
+                    )) { _, act ->
+                        if (act == 0) {
+                            val nowPin = GroupPreferenceStore.togglePinnedGroup(this, g.name)
+                            Toast.makeText(this, if (nowPin) "已置顶：${g.name}" else "已取消置顶：${g.name}", Toast.LENGTH_SHORT).show()
+                        } else {
+                            val nowHide = GroupPreferenceStore.toggleHiddenGroup(this, g.name)
+                            Toast.makeText(this, if (nowHide) "已隐藏：${g.name}" else "已恢复显示：${g.name}", Toast.LENGTH_SHORT).show()
+                        }
+                        applyGroupPrefsAndRefreshDrawer()
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun applyGroupPrefsAndRefreshDrawer() {
+        val hidden = GroupPreferenceStore.getHiddenGroups(this)
+        val pinned = GroupPreferenceStore.getPinnedGroups(this)
+        val reordered = GroupPreferenceStore.applyPreferences(provinces.toList(), hidden, pinned)
+        if (reordered.isNotEmpty()) {
+            provinces.clear()
+            provinces.addAll(reordered)
+            provinces.forEachIndexed { gIdx, live ->
+                live.index = gIdx
+                live.vods.forEachIndexed { vIdx, vod ->
+                    vod.tagIndex = gIdx
+                    vod.detailIndex = vIdx
+                }
+            }
+            groupAdapter.submitList(provinces.toList())
+        }
     }
 }
