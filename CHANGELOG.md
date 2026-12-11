@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.7.2 (2026-12-11)
+- **修复全志 CedarC 硬解播放《航拍中国》等 CNTV 影院片源直接绿屏/花屏 (`MainActivity`)**:
+  - 根因：全志 H616 `OMX.allwinner.video.decoder.avc`（CedarC v1.3.0）解码 CNTV 多 slice H.264 流时每帧报 `H264CheckNewFrame: bDecSecondFieldError=1 / the first slice of the frame is not 0`，输出全绿 YUV 画面；且 `initNativePlayer()` 原先在构建 ExoPlayer 之后才读取 `decoder_soft_preferred`，导致已开启软解兼容模式重启后不生效。
+  - 修复：将 `decoderSoftPreferred` 读取提前至 `initNativePlayer()` 最顶部；在检测到全志 `OMX.allwinner.video.decoder.avc` 设备上播放视界影院点播时自动启用 `c2.android.avc.decoder` 软解防绿屏（退出影院回直播后自动恢复）；修复影院态切换软硬解误跳回直播台及日志残留直播频道名问题。
+- **视界影院遥控器交互优化 (`MainActivity`)**:
+  - 为影院片单列表增加高对比度青色电视焦点高亮框；将 `🔍 搜片` 按钮前置至顶部栏最左侧；影院播放态 `MENU` 保留 `🎬 影院换片` 入口。
+- **Release Artifact**: `LiveTelly-v1.7.2-release.apk` (`3.56 MB`, SHA-256 `75033a38749b7c2640382dc07f0a2cad10a41dac0c923c7e72bc964d25328468`).
+
 ## v1.7.1 (2026-12-11)
 - **手机 `:8989` 控制台「搜片推电视」Release 混淆修复 (`proguard-rules.pro`)**:
   - 在 R8 混淆规则中保留 `LanM3uServer$RemoteCinemaItem` 及 `LanM3uServer` 全部嵌套 DTO，修复 Release 包经 R8 混淆后 `/api/cinema/search` 返回 JSON 字段名被压缩为 `a~f` 导致手机端无法显示影片标题与推送播放的问题（实机测试发现并即时修复）。

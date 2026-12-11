@@ -367,7 +367,35 @@ class MainActivity : AppCompatActivity() {
         setupMenuDismiss()
     }
 
+    private val hasAllwinnerHwAvc: Boolean by lazy {
+        runCatching {
+            val list = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS)
+            list.codecInfos.any { info ->
+                !info.isEncoder && (
+                    info.name.contains("OMX.allwinner.video.decoder.avc", ignoreCase = true) ||
+                    info.name.contains("c2.allwinner", ignoreCase = true)
+                )
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun buildTvListSelector(): android.graphics.drawable.StateListDrawable {
+        val focused = android.graphics.drawable.GradientDrawable().apply {
+            setColor(Color.parseColor("#3838BDF8"))
+            setStroke(3, Color.parseColor("#38BDF8"))
+            cornerRadius = 10f
+        }
+        val normal = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+        return android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_focused), focused)
+            addState(intArrayOf(android.R.attr.state_selected), focused)
+            addState(intArrayOf(android.R.attr.state_pressed), focused)
+            addState(intArrayOf(), normal)
+        }
+    }
+
     private fun initNativePlayer() {
+        decoderSoftPreferred = prefs.getBoolean("decoder_soft_preferred", false)
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 /* minBufferMs = */ 4_000,
@@ -557,7 +585,6 @@ class MainActivity : AppCompatActivity() {
         resizeModeIndex = prefs.getInt(KEY_RESIZE_MODE, 0).coerceIn(0, RESIZE_MODES.lastIndex)
         invertUpDown = prefs.getBoolean(KEY_INVERT_UP_DOWN, false)
         autoSwitchEnabled = prefs.getBoolean("auto_switch_line", true)
-        decoderSoftPreferred = prefs.getBoolean("decoder_soft_preferred", false)
         binding.nativePlayerView.resizeMode = RESIZE_MODES[resizeModeIndex]
         configureCinemaSubtitles()
         applySubtitlePreference()
@@ -1621,6 +1648,9 @@ $scriptTags
             add(subItem)
             add(m3uItem)
             add(refreshItem)
+            if (currentCinemaMovie != null) {
+                add(HzItem(name = "🎬 影院换片", action = "__OPEN_CINEMA__", isCurrent = false, level = -109))
+            }
             add(cinemaItem)
             if (speedItem != null) add(speedItem)
             add(epgGuideItem)
@@ -2657,7 +2687,12 @@ $scriptTags
         exoPlayer?.release()
         exoPlayer = null
         initNativePlayer()
-        currentVod?.let { playCurrent() }
+        val cm = currentCinemaMovie
+        if (cm != null) {
+            playClassicCinemaMovie(cm, currentCinemaEpisodes, currentCinemaEpisodeIndex)
+        } else {
+            currentVod?.let { playCurrent() }
+        }
     }
 
     // ==================== v1.5.0: 今日节目单与回看 / 分组隐藏置顶管理 ====================
@@ -2798,6 +2833,16 @@ $scriptTags
         }
         var activeDialog: androidx.appcompat.app.AlertDialog? = null
 
+        val searchBtn = android.widget.Button(this).apply {
+            text = "🔍 搜片"
+            isAllCaps = false
+            textSize = 14f
+            setOnClickListener {
+                activeDialog?.dismiss()
+                showCinemaSearchInputDialog()
+            }
+        }
+        catInner.addView(searchBtn)
         PublicDomainMovieRepository.CinemaCategory.entries.forEach { cat ->
             val btn = android.widget.Button(this).apply {
                 text = if (cat == category && searchKeyword.isBlank()) "● ${cat.label}" else cat.label
@@ -2810,16 +2855,6 @@ $scriptTags
             }
             catInner.addView(btn)
         }
-        val searchBtn = android.widget.Button(this).apply {
-            text = "🔍 搜片"
-            isAllCaps = false
-            textSize = 14f
-            setOnClickListener {
-                activeDialog?.dismiss()
-                showCinemaSearchInputDialog()
-            }
-        }
-        catInner.addView(searchBtn)
         catRow.addView(catInner)
         container.addView(catRow)
 
@@ -2836,6 +2871,9 @@ $scriptTags
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 (resources.displayMetrics.heightPixels * 0.52f).toInt()
             )
+            selector = buildTvListSelector()
+            isDrawSelectorOnTop = false
+            dividerHeight = 1
         }
         container.addView(listView)
 
@@ -2995,6 +3033,13 @@ $scriptTags
             decoderRecoverAttemptsForGen = 0
             hideChannelMenu()
             hideQualityMenu()
+            if (hasAllwinnerHwAvc && !decoderSoftPreferred && !currentChannelForceSoft) {
+                AppLog.i(TAG, "检测到全志 CedarC 硬解，影院点播自动启用软解防绿屏花屏: ${movie.title}")
+                currentChannelForceSoft = true
+                exoPlayer?.release()
+                exoPlayer = null
+                initNativePlayer()
+            }
             playNativeStream(
                 streamUrl = streamUrl,
                 referer = if (isArchive) "https://archive.org/" else "https://tv.cctv.com/",
@@ -3058,6 +3103,12 @@ $scriptTags
     private fun exitCinemaModeToLive() {
         saveCurrentCinemaProgress()
         currentCinemaMovie = null
+        if (currentChannelForceSoft && !decoderSoftPreferred) {
+            currentChannelForceSoft = false
+            exoPlayer?.release()
+            exoPlayer = null
+            initNativePlayer()
+        }
         Toast.makeText(this, "已退出视界影院，返回电视直播", Toast.LENGTH_SHORT).show()
         if (currentVod != null) {
             playCurrent()

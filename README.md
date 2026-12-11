@@ -78,6 +78,12 @@ Of course, it is entirely voluntary — please don't feel any pressure. If you f
 
 ---
 
+## 🆕 v1.7.2 — Fix Allwinner H616 Green Screen on Cinema VOD & TV Remote Focus UX
+
+> - **Allwinner CedarC Green-Screen Fix**: Auto-uses `c2.android.avc.decoder` for CNTV multi-slice H.264 Cinema VOD on Allwinner `OMX.allwinner.video.decoder.avc` devices (eliminating `H264CheckNewFrame` green screen) and fixes `decoder_soft_preferred` startup load order.
+> - **Cinema TV Remote UX**: Added high-contrast cyan focus selector to the Cinema list, moved `🔍 搜片` to the front of the tab bar, and kept `🎬 影院换片` in MENU while playing VOD.
+> - **Release Artifact**: `LiveTelly-v1.7.2-release.apk` (`3.56 MB`, SHA-256 `75033a38749b7c2640382dc07f0a2cad10a41dac0c923c7e72bc964d25328468`).
+
 ## 🆕 v1.7.1 — Fix R8 Obfuscation on Mobile `:8989` Cinema Search & Push
 
 > - **Release ProGuard Fix**: Added `LanM3uServer$RemoteCinemaItem` (and all `LanM3uServer` nested DTOs) to `proguard-rules.pro` so `/api/cinema/search` and `/api/cinema/play` preserve full JSON field names in R8-minified release APKs.

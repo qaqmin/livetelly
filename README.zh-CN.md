@@ -78,6 +78,12 @@
 
 ---
 
+## 🆕 v1.7.2 — 修复全志盒子影院点播绿屏花屏 & 优化遥控器焦点体验
+
+> - **全志硬解绿屏根治**：修复 `decoder_soft_preferred` 启动读取顺序，并在全志 CedarC 设备播放视界影院多 slice H.264 片源（如《航拍中国》）时自动切换 `c2.android.avc.decoder` 软解防绿屏，退出影院自动恢复。
+> - **影院遥控器交互优化**：片单列表新增青色电视焦点高亮框，`🔍 搜片` 前置至顶部最左侧，播放态 `MENU` 保留 `🎬 影院换片` 入口。
+> - **发布产物**：`LiveTelly-v1.7.2-release.apk`（`3.56 MB`，SHA-256：`75033a38749b7c2640382dc07f0a2cad10a41dac0c923c7e72bc964d25328468`）。
+
 ## 🆕 v1.7.1 — 修复手机 `:8989` 搜片推电视 Release 混淆问题
 
 > - **R8 混淆修复 (`proguard-rules.pro`)**：保留 `LanM3uServer$RemoteCinemaItem` 等全部局域网控制台 DTO 字段名，修复 Release 包 `/api/cinema/search` 返回字段被混淆为 `a~f` 的实机问题。
