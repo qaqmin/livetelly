@@ -36,8 +36,9 @@ object EpgRepository {
     )
 
     private val ENDPOINTS = listOf(
-        "https://epg.112114.xyz/?ch=%s&date=%s",
-        "https://diyp.112114.xyz/?ch=%s&date=%s"
+        "https://epg.51zmt.top:8001/api/diyp/?ch=%s&date=%s",
+        "https://diyp.112114.xyz/?ch=%s&date=%s",
+        "https://epg.112114.xyz/?ch=%s&date=%s"
     )
 
     private val client: OkHttpClient by lazy {
@@ -79,7 +80,12 @@ object EpgRepository {
         if (json.isBlank()) return emptyList()
         return runCatching {
             val resp = GsonHolder.DEFAULT.fromJson(json, EpgApiResponse::class.java)
-            resp?.epgData?.filter { it.start.isNotBlank() && it.end.isNotBlank() && it.title.isNotBlank() }
+            resp?.epgData
+                ?.filter { it.start.isNotBlank() && it.end.isNotBlank() && it.title.isNotBlank() }
+                ?.map { p ->
+                    val cleanTitle = p.title.replace(Regex("\\s*--\\s*免费使用.*$"), "").trim()
+                    if (cleanTitle.isNotEmpty() && cleanTitle != p.title) p.copy(title = cleanTitle) else p
+                }
                 .orEmpty()
         }.getOrDefault(emptyList())
     }
@@ -133,11 +139,11 @@ object EpgRepository {
         val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(nowDate)
         val cacheKey = "$norm|$dateStr"
         dayCache[cacheKey]?.let { return it }
-        fetchSnapshotSync(rawChannelName, nowDate)
+        fetchSnapshotSync(rawChannelName, nowDate, forceRetry = true)
         return dayCache[cacheKey].orEmpty()
     }
 
-    fun fetchSnapshotSync(rawChannelName: String, nowDate: Date = Date()): EpgSnapshot? {
+    fun fetchSnapshotSync(rawChannelName: String, nowDate: Date = Date(), forceRetry: Boolean = false): EpgSnapshot? {
         val norm = normalizeChannelName(rawChannelName)
         if (norm.isBlank()) return null
         val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(nowDate)
@@ -149,7 +155,7 @@ object EpgRepository {
             return resolveSnapshot(cached, nowMin)
         }
         val lastFail = failedKeys[cacheKey]
-        if (lastFail != null && System.currentTimeMillis() - lastFail < FAIL_COOLDOWN_MS) {
+        if (!forceRetry && lastFail != null && System.currentTimeMillis() - lastFail < FAIL_COOLDOWN_MS) {
             return null
         }
 

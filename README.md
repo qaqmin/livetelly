@@ -78,6 +78,12 @@ Of course, it is entirely voluntary — please don't feel any pressure. If you f
 
 ---
 
+## 🆕 v1.5.1 — Real-Device EPG Reliability Fix & Full TV-Box Verification
+
+> - **Fast EPG Failover & Clean Titles**: Prioritized `epg.51zmt.top:8001/api/diyp/` as the primary EPG source, stripped noisy `--免费使用` title suffixes, and bypassed failure cooldowns on explicit `GUIDE` / schedule lookups.
+> - **Verified on Dangbei DBBOX-A2**: Full end-to-end real hardware verification of playback, EPG full-day schedule, group manager, `:8989` LAN console APIs, and anti-tamper signature check.
+> - **Release Artifact**: `LiveTelly-v1.5.1-release.apk` (`3.5 MB`, SHA-256 `205ad1e239da8344df497e63cc085e5a0ffafdb80286c7471a4ba40bf5902d20`).
+
 ## 🆕 v1.5.0 — EPG Schedule & Catch-Up Replay, Group Management, Config Backup & CI
 
 > - **Full-Day EPG Schedule & Catch-Up Replay**: Press `GUIDE` or open **📅 今日节目单 / 回看** in MENU to browse today's full schedule and replay past shows on `catchup` / `playseek`-enabled IPTV streams (`CatchupProtocol`).

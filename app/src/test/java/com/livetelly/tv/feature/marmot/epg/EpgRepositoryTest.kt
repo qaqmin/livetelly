@@ -40,4 +40,12 @@ class EpgRepositoryTest {
 
         assertNull(EpgRepository.resolveSnapshot(list, 10 * 60))
     }
+
+    @Test
+    fun parseApiJson_stripsFreeUseSuffix() {
+        val sample = """{"epg_data":[{"start":"00:00","end":"01:00","title":"午夜新闻 --免费使用"}]}"""
+        val list = EpgRepository.parseApiJson(sample)
+        assertEquals(1, list.size)
+        assertEquals("午夜新闻", list[0].title)
+    }
 }

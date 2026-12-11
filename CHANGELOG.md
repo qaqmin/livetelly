@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.5.1 (2026-12-11)
+- **Real-Device EPG Reliability Fix (`EpgRepository`)**: Prioritized the fast `epg.51zmt.top:8001/api/diyp/` endpoint ahead of `diyp.112114.xyz` / `epg.112114.xyz` (which timed out during Dangbei DBBOX-A2 live testing), stripped trailing `--免费使用` suffix watermarks from EPG program titles, and added `forceRetry = true` for explicit `KEYCODE_GUIDE` / **📅 今日节目单 / 回看** requests so stale failure cooldowns never block manual lookups.
+- **Full Real-Device Verification (Dangbei DBBOX-A2)**: Verified hardware H.264 playback, dual-column drawer, `KEYCODE_GUIDE` full-day EPG schedule, group pin/hide manager, `:8989` LAN phone console (`/`, `/api/groups`, `/api/backup`, `/api/remote`), and About & Update signature integrity (`✓ 官方正版签名校验通过`) with zero crashes.
+- **Release Artifact**: `LiveTelly-v1.5.1-release.apk` (`3.5 MB`, SHA-256 `205ad1e239da8344df497e63cc085e5a0ffafdb80286c7471a4ba40bf5902d20`).
+
 ## v1.5.0 (2026-12-11)
 - **Full-Day EPG Schedule & Catch-Up / Time-Shift Replay (`CatchupProtocol`)**: Added **📅 今日节目单 / 回看** in MENU and bound remote `KEYCODE_GUIDE` to display today's full EPG program list with live `[正在播出]` highlighting; supports `catchup="append"`, `catchup="default"`, and `playseek` replay URLs for catch-up enabled IPTV streams.
 - **Channel Group Management (`GroupPreferenceStore`)**: Added **📂 分组管理** in MENU (plus `/api/groups` & `/api/groups/toggle` in the LAN phone console) to hide unwanted groups or pin favorite groups right below My Favorites, with automatic safety fallback if all groups are hidden.
