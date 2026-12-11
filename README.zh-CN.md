@@ -78,6 +78,14 @@
 
 ---
 
+## 🆕 v1.0.1 — 央视嗅探精准过滤与防过期回调抢占
+
+> ### 🛡️ 根治真机播放中途被埋点请求打断
+> - **路径级 HLS 过滤器（`CctvSniffFilter`）**：严格校验 URL 路径（而非查询参数）以 `.m3u8` 结尾，拦截 `p.data.cctv.com` 等统计埋点域名，杜绝误判导致的 `ERROR_CODE_PARSING_MANIFEST_MALFORMED`。
+> - **代数锁隔离（`sniffTargetGeneration`）**：切入直连硬解或切换频道后，自动屏蔽旧 WebView 卸载期残留回调，确保硬解画面持续稳定播放。
+> - **真机实测通过**：已在当贝盒子 DBBOX-A2（`OMX.allwinner.video.decoder.avc`）全自动复测，CCTV-13 / CCTV-1 / CCTV-2 实现 0.8–1.1 秒秒开 720p/1080p 硬解无中断。
+> - **发布产物**：`LiveTelly-v1.0.1-release.apk`（`3.5 MB`，SHA-256：`3c2b6d97156258daf5320f37708be4c2cc950cf36a35a861b17c42bb27be2ded`）。
+
 ## 🆕 v1.0.0 — 独立首发版（分离自 B视机 v4.0.24）
 
 > ### 🚀 轻量化独立电视直播体验

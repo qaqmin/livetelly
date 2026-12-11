@@ -78,6 +78,14 @@ Of course, it is entirely voluntary — please don't feel any pressure. If you f
 
 ---
 
+## 🆕 v1.0.1 — CCTV Sniffer Precision & Stale Callback Guard
+
+> ### 🛡️ Zero Telemetry Hijack on Physical TV Boxes
+> - **Strict Path-Based HLS Filter (`CctvSniffFilter`)**: Requires the URL path (not query params) to end with `.m3u8` and blocks CCTV telemetry/analytics hosts (`p.data.cctv.com`, `data.cctv.com`, etc.), preventing false manifest errors.
+> - **Generation-Locked Sniffer (`sniffTargetGeneration`)**: Stale WebView callbacks from previous channels are strictly ignored once a channel switches to direct hardware decoding.
+> - **Real Hardware Verified**: Passed full automated testing on Dangbei DBBOX-A2 (`OMX.allwinner.video.decoder.avc`, 0.8–1.1s channel zap to 720p/1080p).
+> - **Release Artifact**: `LiveTelly-v1.0.1-release.apk` (`3.5 MB`, SHA-256 `3c2b6d97156258daf5320f37708be4c2cc950cf36a35a861b17c42bb27be2ded`).
+
 ## 🆕 v1.0.0 — Initial Standalone Release (Split from BTelly v4.0.24)
 
 > ### 🚀 Independent TV Live Channel Experience
