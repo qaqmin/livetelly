@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.6.1 (2026-12-11)
+- **Domestic Direct-Play Official Cinema Library (`PublicDomainMovieRepository`, `MainActivity`)**:
+  - Upgraded **🎬 视界影院** to prioritize direct China-CDN official free content from **CCTV / CNTV** (`api.cntv.cn` + `search.cctv.com` + `vdn.apps.cntv.cn` HLS `.m3u8`), fixing the real-device China broadband timeout on `archive.org`.
+  - Ships with **国内精选** (10 live-verified CCTV documentaries & classic dramas like *Aerial China*, *A Bite of China*, *Hexi Corridor*, *Three Kingdoms*, *Dream of the Red Chamber* with 0ms instant open), **央视热剧** & **经典动画** (with built-in episode selector), **纪录片库**, **影视专题**, **🔍 中文搜片**, and retains **海外公版** (Internet Archive) with a clear domestic-network hint on timeout.
+- **Faster Domestic In-App OTA Updates (`OtaApkDownloader`)**:
+  - Added automatic domestic GitHub acceleration mirror fallback (`gh-proxy.com`, `ghproxy.net`, `ghfast.top`) before direct GitHub fallback, reducing TV OTA download time on China broadband from ~5 KB/s timeouts to ~10–15 seconds.
+- **Unit Tests**: Expanded `PublicDomainMovieRepositoryTest` with CNTV `guid` extraction, `vdn.apps.cntv.cn` HLS parsing, album/episode parsing, and OTA mirror candidate tests (33/33 passing).
+- **Release Artifact**: `LiveTelly-v1.6.1-release.apk` (`3.56 MB`, SHA-256 `bc1fc727a4f8b298491e9ab0df6bb05da6bfdea4eb5604f29abff97153d0511f`).
+
 ## v1.6.0 (2026-12-11)
 - **Built-in Public-Domain Classic Cinema — 🎬 视界影院 (`PublicDomainMovieRepository`, `VodProgressStore`, `MainActivity`)**:
   - Added an embedded classic movie VOD hub accessible directly from the TV MENU (**「🎬 视界影院」** / **「📺 返回电视直播」**), powered by official keyless **Internet Archive** (`archive.org`) APIs (`advancedsearch.php` + `metadata/{id}/files`) with family-safe filtering and automatic playable MP4 stream resolution.

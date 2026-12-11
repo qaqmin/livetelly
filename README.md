@@ -78,6 +78,12 @@ Of course, it is entirely voluntary — please don't feel any pressure. If you f
 
 ---
 
+## 🆕 v1.6.1 — Direct-Play CNTV Official Cinema Library & Faster Domestic OTA
+
+> - **China-Direct Official Cinema (`🎬 视界影院`)**: Prioritizes official free CCTV/CNTV documentaries, classic dramas, animations (with episode selector), and Chinese keyword search via direct China-CDN HLS (`vdn.apps.cntv.cn`), while keeping Internet Archive under **海外公版**.
+> - **Domestic OTA Mirror Acceleration (`OtaApkDownloader`)**: Automatically accelerates GitHub Release APK downloads on China broadband via `gh-proxy.com` / `ghproxy.net` / `ghfast.top` with direct fallback.
+> - **Release Artifact**: `LiveTelly-v1.6.1-release.apk` (`3.56 MB`, SHA-256 `bc1fc727a4f8b298491e9ab0df6bb05da6bfdea4eb5604f29abff97153d0511f`).
+
 ## 🆕 v1.6.0 — Built-in Public-Domain Classic Cinema (🎬 视界影院)
 
 > - **Public-Domain Classic Cinema VOD**: Open **MENU -> 🎬 视界影院** to browse 7 categories (`精选经典`, `热门电影`, `黑白悬疑`, `经典科幻`, `经典喜剧`, `经典动画`, `历史纪录片`), 13 instant-load curated classics, and live Internet Archive (`archive.org`) search with automatic MP4 playback.

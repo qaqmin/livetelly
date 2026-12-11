@@ -190,7 +190,7 @@ class MainActivity : AppCompatActivity() {
 
     private var currentVod: Vod? = null
     private var currentCinemaMovie: PublicDomainMovieRepository.ClassicMovie? = null
-    private var lastCinemaCategory: PublicDomainMovieRepository.CinemaCategory = PublicDomainMovieRepository.CinemaCategory.CURATED
+    private var lastCinemaCategory: PublicDomainMovieRepository.CinemaCategory = PublicDomainMovieRepository.CinemaCategory.CN_CURATED
     private var pendingVodSeekMs: Long = 0L
     private val provinces = ArrayList<Live>()
     private var currentProvinceIndex = 0
@@ -2784,7 +2784,7 @@ $scriptTags
                 statusView.text = "未找到匹配影片，可切换其他分类或换个英文片名搜索"
                 return@launch
             }
-            statusView.text = "共 ${movies.size} 部公版经典影片（OK 直接点播 · 播放中 ←→ 快退/快进 15 秒）"
+            statusView.text = "共 ${movies.size} 项内容（OK 直接点播/选集 · 播放中 ←→ 快退/快进 15 秒）"
             val labels = movies.map { m ->
                 val yr = if (m.year.isNotBlank()) " (${m.year})" else ""
                 val resumeMs = VodProgressStore.load(this@MainActivity, m.identifier)
@@ -2799,7 +2799,11 @@ $scriptTags
             listView.setOnItemClickListener { _, _, pos, _ ->
                 val chosen = movies.getOrNull(pos) ?: return@setOnItemClickListener
                 dialog.dismiss()
-                playClassicCinemaMovie(chosen)
+                if (chosen.sourceType == PublicDomainMovieRepository.SOURCE_CNTV_ALBUM) {
+                    showCntvAlbumEpisodesDialog(chosen)
+                } else {
+                    playClassicCinemaMovie(chosen)
+                }
             }
             listView.requestFocus()
         }
@@ -2811,12 +2815,12 @@ $scriptTags
             isSingleLine = true
         }
         androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("🔍 搜索视界影院（Internet Archive 公版片库）")
+            .setTitle("🔍 搜索视界影院（支持中文片名 / 纪录片 / 电视剧）")
             .setView(input)
             .setPositiveButton("搜索") { _, _ ->
                 val kw = input.text?.toString()?.trim().orEmpty()
                 if (kw.isNotEmpty()) {
-                    showClassicCinemaDialog(PublicDomainMovieRepository.CinemaCategory.FEATURE, kw)
+                    showClassicCinemaDialog(PublicDomainMovieRepository.CinemaCategory.CN_MOVIE, kw)
                 }
             }
             .setNegativeButton("取消", null)
@@ -2842,15 +2846,46 @@ $scriptTags
             .show()
     }
 
-    private fun playClassicCinemaMovie(movie: PublicDomainMovieRepository.ClassicMovie) {
-        Toast.makeText(this, "正在解析公版片源：${movie.title} ...", Toast.LENGTH_SHORT).show()
+    private fun showCntvAlbumEpisodesDialog(album: PublicDomainMovieRepository.ClassicMovie) {
+        Toast.makeText(this, "正在加载《${album.title}》选集...", Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
-            val mp4Url = withContext(Dispatchers.IO) {
+            val episodes = withContext(Dispatchers.IO) {
+                PublicDomainMovieRepository.fetchCntvAlbumEpisodesSync(album.identifier)
+            }
+            if (isFinishing || isDestroyed) return@launch
+            if (episodes.isEmpty()) {
+                Toast.makeText(this@MainActivity, "暂未获取到该剧集的分集列表，请换一部", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val labels = episodes.map { ep ->
+                val dur = if (ep.runtime.isNotBlank()) "  [${ep.runtime}]" else ""
+                "▶ ${ep.title}$dur"
+            }.toTypedArray()
+            androidx.appcompat.app.AlertDialog.Builder(this@MainActivity)
+                .setTitle("🎬 ${album.title}（共 ${episodes.size} 集）")
+                .setItems(labels) { _, which ->
+                    playClassicCinemaMovie(episodes[which])
+                }
+                .setNegativeButton("返回片库") { _, _ -> showClassicCinemaDialog(PublicDomainMovieRepository.CinemaCategory.CN_DRAMA) }
+                .show()
+        }
+    }
+
+    private fun playClassicCinemaMovie(movie: PublicDomainMovieRepository.ClassicMovie) {
+        val isArchive = movie.sourceType == PublicDomainMovieRepository.SOURCE_ARCHIVE
+        Toast.makeText(this, "正在解析片源：${movie.title} ...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val streamUrl = withContext(Dispatchers.IO) {
                 PublicDomainMovieRepository.resolvePlayableMp4UrlSync(movie)
             }
             if (isFinishing || isDestroyed) return@launch
-            if (mp4Url.isNullOrBlank()) {
-                Toast.makeText(this@MainActivity, "该影片暂未找到可直连的 MP4 源，请换一部", Toast.LENGTH_SHORT).show()
+            if (streamUrl.isNullOrBlank()) {
+                val msg = if (isArchive) {
+                    "海外公版片源连接超时，国内网络请切换「国内精选 / 央视热剧 / 纪录片库」"
+                } else {
+                    "该影片暂未解析到可播地址，请换一部"
+                }
+                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
                 return@launch
             }
             currentCinemaMovie = movie
@@ -2860,15 +2895,15 @@ $scriptTags
             hideChannelMenu()
             hideQualityMenu()
             playNativeStream(
-                streamUrl = mp4Url,
-                referer = "https://archive.org/",
-                origin = "https://archive.org",
-                userAgent = "Mozilla/5.0 (Linux; Android TV) LiveTelly/1.6.0"
+                streamUrl = streamUrl,
+                referer = if (isArchive) "https://archive.org/" else "https://tv.cctv.com/",
+                origin = if (isArchive) "https://archive.org" else "https://tv.cctv.com",
+                userAgent = "Mozilla/5.0 (Linux; Android TV) LiveTelly/1.6.1"
             )
             val resumeHint = if (pendingVodSeekMs > 0L) {
                 "已从 ${VodProgressStore.formatDurationMs(pendingVodSeekMs)} 续播"
             } else {
-                "公版经典点播  ·  ←→ 快退/快进 15 秒  ·  OK 暂停"
+                "视界影院点播  ·  ←→ 快退/快进 15 秒  ·  OK 暂停"
             }
             showCinemaVodOsd(resumeHint)
         }
@@ -2893,7 +2928,7 @@ $scriptTags
         binding.osdClock.text = clockFormat.format(Date())
         binding.osdBadgeRes.text = lastVideoResBadge.ifBlank { "MP4" }
         binding.osdBadgeRes.visibility = View.VISIBLE
-        binding.osdBadgeCodec.text = lastVideoCodecBadge.ifBlank { "公版经典" }
+        binding.osdBadgeCodec.text = lastVideoCodecBadge.ifBlank { "官方高清" }
         binding.osdBadgeCodec.visibility = View.VISIBLE
         binding.osdBadgeLine.visibility = View.GONE
         binding.osdEpgNow.text = subtitle

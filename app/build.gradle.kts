@@ -21,8 +21,8 @@ android {
         applicationId = (project.findProperty("applicationId") as? String) ?: "com.livetelly.tv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.6.0"
+        versionCode = 11
+        versionName = "1.6.1"
         buildConfigField("String", "AUTHOR", "\"qaqmin\"")
         buildConfigField("String", "REPO_URL", "\"https://github.com/qaqmin/livetelly\"")
         buildConfigField("String", "MIRROR_URL", "\"https://codeberg.org/min09577/livetelly\"")
@@ -201,4 +201,5 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.9.3")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

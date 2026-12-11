@@ -11,14 +11,20 @@ import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
 
 /**
- * 电视端应用内一键 OTA 下载与安装器（v1.4.0）。
+ * 电视端应用内一键 OTA 下载与安装器（v1.6.1：支持国内 GitHub 镜像自动加速兜底）。
  */
 object OtaApkDownloader {
 
+    private val GITHUB_MIRROR_PREFIXES = listOf(
+        "https://gh-proxy.com/",
+        "https://ghproxy.net/",
+        "https://ghfast.top/"
+    )
+
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .build()
@@ -29,6 +35,16 @@ object OtaApkDownloader {
         return File(dir, "LiveTelly-update.apk")
     }
 
+    /** 为 GitHub Release 下载链接生成「国内镜像优先 + 官方直连兜底」候选列表。 */
+    fun buildCandidateDownloadUrls(downloadUrl: String): List<String> {
+        val clean = downloadUrl.trim()
+        if (!isValidDownloadUrl(clean)) return emptyList()
+        if (!clean.startsWith("https://github.com/", ignoreCase = true)) {
+            return listOf(clean)
+        }
+        return GITHUB_MIRROR_PREFIXES.map { "$it$clean" } + clean
+    }
+
     /**
      * 流式下载 APK 到 cacheDir/updates/LiveTelly-update.apk，并回调 0..100 进度。
      */
@@ -37,12 +53,28 @@ object OtaApkDownloader {
         downloadUrl: String,
         onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit
     ): File? {
-        if (!isValidDownloadUrl(downloadUrl)) return null
+        val candidates = buildCandidateDownloadUrls(downloadUrl)
+        if (candidates.isEmpty()) return null
         val target = updateApkFile(context)
         val tmp = File(target.parentFile, "LiveTelly-update.apk.part")
+
+        for (candidateUrl in candidates) {
+            val file = downloadSingleUrl(candidateUrl, tmp, target, onProgress)
+            if (file != null) return file
+        }
+        return null
+    }
+
+    private fun downloadSingleUrl(
+        url: String,
+        tmp: File,
+        target: File,
+        onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit
+    ): File? {
         return runCatching {
+            if (tmp.exists()) tmp.delete()
             val req = Request.Builder()
-                .url(downloadUrl)
+                .url(url)
                 .header("User-Agent", "LiveTelly/${com.livetelly.tv.BuildConfig.VERSION_NAME} (Android TV)")
                 .build()
             client.newCall(req).execute().use { resp ->

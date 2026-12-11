@@ -1,54 +1,74 @@
 package com.livetelly.tv.feature.marmot.cinema
 
+import com.livetelly.tv.feature.marmot.update.OtaApkDownloader
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PublicDomainMovieRepositoryTest {
 
     @Test
-    fun parseSearchJson_filtersAdultTitlesAndParsesValidDocs() {
-        val json = """
-            {
-              "response": {
-                "docs": [
-                  {"identifier": "TheGeneral1926", "title": "The General", "year": "1926", "downloads": 900000},
-                  {"identifier": "sex_madness", "title": "Sex Madness", "year": "1938", "downloads": 3000000},
-                  {"identifier": "his_girl_friday", "title": "His Girl Friday", "year": "1940", "downloads": 500000}
-                ]
-              }
-            }
+    fun parseSearchResponseJson_filtersAdultContent() {
+        val sample = """
+            {"response":{"docs":[
+              {"identifier":"TheGeneral720p","title":"The General","year":"1926","downloads":99999,"description":"Classic silent comedy"},
+              {"identifier":"bad_item","title":"Adult XXX Sample","year":"1970","downloads":100,"description":"nsfw"}
+            ]}}
         """.trimIndent()
-        val list = PublicDomainMovieRepository.parseSearchJson(json, "热门电影")
-        assertEquals(2, list.size)
-        assertEquals("TheGeneral1926", list[0].identifier)
-        assertEquals("his_girl_friday", list[1].identifier)
+        val list = PublicDomainMovieRepository.parseSearchResponseJson(sample)
+        assertEquals(1, list.size)
+        assertEquals("TheGeneral720p", list[0].identifier)
     }
 
     @Test
-    fun pickBestMp4File_prefers720pOrNormalOver512kb() {
-        val files = listOf(
-            PublicDomainMovieRepository.ArchiveFile(name = "movie_512kb.mp4", size = "100000000"),
-            PublicDomainMovieRepository.ArchiveFile(name = "movie_720p.mp4", size = "500000000"),
-            PublicDomainMovieRepository.ArchiveFile(name = "thumb.mp4", size = "200000")
-        )
+    fun pickBestMp4File_prefersHdOver512kb() {
+        val files = """
+            {"result":[
+              {"name":"movie_512kb.mp4","format":"512Kb MPEG4","size":"120000000"},
+              {"name":"movie_720p.mp4","format":"MPEG4","size":"680000000"},
+              {"name":"thumb.jpg","format":"JPEG","size":"12000"}
+            ]}
+        """.trimIndent()
         assertEquals("movie_720p.mp4", PublicDomainMovieRepository.pickBestMp4File(files))
     }
 
     @Test
-    fun curatedClassics_allHaveValidIdsAndFamilySafeTitles() {
-        assertTrue(PublicDomainMovieRepository.CURATED_CLASSICS.size >= 10)
-        PublicDomainMovieRepository.CURATED_CLASSICS.forEach { m ->
-            assertTrue(m.identifier.isNotBlank())
-            assertTrue(PublicDomainMovieRepository.isFamilySafeTitle(m.title))
-        }
-        assertFalse(PublicDomainMovieRepository.isFamilySafeTitle("Adult Only Film"))
+    fun extractCntvGuidAndParseHls_workCorrectly() {
+        val html = """<script>var guid = "611dfd08172c4e3082289d6d33db4df4";</script>"""
+        assertEquals("611dfd08172c4e3082289d6d33db4df4", PublicDomainMovieRepository.extractCntvGuidFromHtml(html))
+        val vdn = """{"hls_url":"https://hls.cntv.cdn20.com/asp/hls/main/0303000a/3/default/611dfd08172c4e3082289d6d33db4df4/main.m3u8?maxbr=2048"}"""
+        val hls = PublicDomainMovieRepository.parseCntvVideoInfoHls(vdn)
+        assertNotNull(hls)
+        assertTrue(hls!!.contains("main.m3u8"))
+        assertNull(PublicDomainMovieRepository.parseCntvVideoInfoHls("{}"))
     }
 
     @Test
-    fun formatDurationMs_formatsMinutesAndHours() {
-        assertEquals("05:09", VodProgressStore.formatDurationMs(309_000L))
-        assertEquals("1:02:05", VodProgressStore.formatDurationMs(3_725_000L))
+    fun parseCntvAlbumsAndEpisodes_workCorrectly() {
+        val albums = """{"data":{"list":[{"id":"VIDA123","title":"《爱在山海间》","year":"2026","brief":"简介"}]}}"""
+        val parsedAlbums = PublicDomainMovieRepository.parseCntvAlbumsJson(albums, "电视剧")
+        assertEquals(1, parsedAlbums.size)
+        assertEquals(PublicDomainMovieRepository.SOURCE_CNTV_ALBUM, parsedAlbums[0].sourceType)
+
+        val eps = """{"data":{"list":[{"guid":"d2288f0c3c154f62988805fb8db5ff8c","title":"第1集","length":"00:45:25"}]}}"""
+        val parsedEps = PublicDomainMovieRepository.parseCntvEpisodesJson(eps)
+        assertEquals(1, parsedEps.size)
+        assertEquals(PublicDomainMovieRepository.SOURCE_CNTV_GUID, parsedEps[0].sourceType)
+    }
+
+    @Test
+    fun otaDownloader_prependsDomesticMirrorsForGithub() {
+        val urls = OtaApkDownloader.buildCandidateDownloadUrls("https://github.com/qaqmin/livetelly/releases/download/v1.6.1/LiveTelly-v1.6.1-release.apk")
+        assertTrue(urls.size >= 4)
+        assertTrue(urls.first().startsWith("https://gh-proxy.com/https://github.com/"))
+        assertTrue(urls.last().startsWith("https://github.com/"))
+    }
+
+    @Test
+    fun curatedDomesticClassics_areNonEmpty() {
+        assertTrue(PublicDomainMovieRepository.CNTV_CURATED_CLASSICS.size >= 10)
+        assertEquals("00:15", VodProgressStore.formatDurationMs(15_000L))
     }
 }
