@@ -69,7 +69,10 @@ import com.livetelly.tv.feature.marmot.domain.MarmotModels.Live
 import com.livetelly.tv.feature.marmot.domain.MarmotModels.Vod
 import com.livetelly.tv.feature.marmot.iptv.ChannelHealthFilter
 import com.livetelly.tv.feature.marmot.iptv.FavoriteChannelStore
+import com.livetelly.tv.BuildConfig
+import com.livetelly.tv.SignatureMark
 import com.livetelly.tv.feature.marmot.epg.EpgRepository
+import com.livetelly.tv.feature.marmot.update.UpdateChecker
 import com.livetelly.tv.feature.marmot.iptv.ChannelNumberIndex
 import com.livetelly.tv.feature.marmot.iptv.LanM3uServer
 import com.livetelly.tv.feature.marmot.iptv.QrCodeGenerator
@@ -319,6 +322,9 @@ class MainActivity : AppCompatActivity() {
         initSnifferWebView()
         setupChannelMenu()
         setupQualityMenu()
+        if (!SignatureMark.verifyRuntimeIntegrity(this)) {
+            Toast.makeText(this, "警告：检测到非官方签名或篡改包，请从 ${SignatureMark.REPO_URL} 获取正版", Toast.LENGTH_LONG).show()
+        }
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 handleBackAction()
@@ -1444,6 +1450,12 @@ $scriptTags
             isCurrent = false,
             level = -109
         )
+        val aboutItem = HzItem(
+            name = "关于与更新",
+            action = "__ABOUT_AND_UPDATE__",
+            isCurrent = false,
+            level = -110
+        )
         val extraItems = buildList {
             if (curVod != null) add(favItem)
             if (speedTestItem != null) add(speedTestItem)
@@ -1456,6 +1468,7 @@ $scriptTags
             add(subItem)
             add(m3uItem)
             add(refreshItem)
+            add(aboutItem)
         }
         val items = baseItems + extraItems
         val currentIdx = if (baseItems.isNotEmpty()) provider.currentQualityIndex(baseItems) else 0
@@ -1474,6 +1487,7 @@ $scriptTags
                 "__TOGGLE_BOOT_START__" -> toggleBootAutoStart()
                 "__MANAGE_M3U_SOURCE__" -> showChannelM3uSourceDialog()
                 "__REFRESH_PUBLIC_SOURCES__" -> refreshPublicSourcesAsync()
+                "__ABOUT_AND_UPDATE__" -> showAboutAndUpdateDialog()
                 else -> provider.switchTo(item) { AppLog.i(TAG, "切换画质/线路：${item.name}") }
             }
             hideQualityMenu()
@@ -2076,5 +2090,120 @@ $scriptTags
             lanM3uServer = null
         }
         dlg.show()
+    }
+
+    // ==================== v1.3.0: 关于页面、官方防盗校验与双渠道检查更新 ====================
+
+    private fun showAboutAndUpdateDialog() {
+        val verified = SignatureMark.verifyRuntimeIntegrity(this)
+        val statusText = if (verified) {
+            "✓ 官方正版签名校验通过"
+        } else {
+            "⚠ 警告：签名校验异常（非官方重打包版本）"
+        }
+        val statusColor = if (verified) "#34D399" else "#F87171"
+
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 32, 48, 16)
+        }
+
+        val infoText = android.widget.TextView(this).apply {
+            text = buildString {
+                appendLine("视界频道 (LiveTelly)  v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})")
+                appendLine("独立自 B视机 (BTelly) 频道模块，专为安卓电视打造")
+                appendLine()
+                appendLine("维护作者：${SignatureMark.AUTHOR_DISPLAY}")
+                appendLine("官方仓库：${SignatureMark.REPO_URL}")
+                appendLine("镜像仓库：${SignatureMark.MIRROR_URL}")
+                appendLine("版权水印：${SignatureMark.FINGERPRINT}")
+            }
+            textSize = 14f
+            setTextColor(android.graphics.Color.parseColor("#E2E8F0"))
+            setLineSpacing(6f, 1.0f)
+        }
+        val badgeView = android.widget.TextView(this).apply {
+            text = statusText
+            textSize = 13f
+            setTextColor(android.graphics.Color.parseColor(statusColor))
+            setPadding(0, 12, 0, 8)
+        }
+        container.addView(infoText)
+        container.addView(badgeView)
+
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("关于视界频道与检查更新")
+            .setView(container)
+            .setPositiveButton("检查更新") { _, _ -> checkUpdateAndShowDialog() }
+            .setNeutralButton("仓库二维码") { _, _ ->
+                showQrInfoDialog(
+                    title = "视界频道官方仓库",
+                    url = SignatureMark.REPO_URL,
+                    subtitle = "作者：${SignatureMark.AUTHOR_DISPLAY}\n手机扫码访问 GitHub 官方仓库与发布页"
+                )
+            }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun checkUpdateAndShowDialog() {
+        Toast.makeText(this, "正在检测最新版本（GitHub / Codeberg）...", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val latest = withContext(Dispatchers.IO) {
+                UpdateChecker.checkLatestSync()
+            }
+            if (latest == null) {
+                Toast.makeText(this@MainActivity, "检查更新失败，请检查电视网络连接", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val hasUpdate = UpdateChecker.isNewerVersion(latest.tagName, BuildConfig.VERSION_NAME)
+            if (!hasUpdate) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "当前已是最新版本 v${BuildConfig.VERSION_NAME}（已校验 ${latest.sourceChannel}）",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
+            val downloadUrl = latest.apkDownloadUrl ?: latest.pageUrl
+            val summary = latest.notes.take(320).ifBlank { "包含体验与稳定性优化" }
+            showQrInfoDialog(
+                title = "发现新版本 ${latest.tagName}（${latest.sourceChannel}）",
+                url = downloadUrl,
+                subtitle = "当前版本：v${BuildConfig.VERSION_NAME}  →  最新版本：${latest.tagName}\n\n$summary\n\n手机扫码直接下载安装包，或前往官方仓库获取"
+            )
+        }
+    }
+
+    private fun showQrInfoDialog(title: String, url: String, subtitle: String) {
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            setPadding(48, 28, 48, 20)
+        }
+        QrCodeGenerator.createBitmap(url, 320)?.let { bmp ->
+            container.addView(android.widget.ImageView(this).apply {
+                setImageBitmap(bmp)
+                layoutParams = android.widget.LinearLayout.LayoutParams(320, 320)
+            })
+        }
+        container.addView(android.widget.TextView(this).apply {
+            text = url
+            textSize = 13f
+            setTextColor(android.graphics.Color.parseColor("#38BDF8"))
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, 18, 0, 10)
+        })
+        container.addView(android.widget.TextView(this).apply {
+            text = subtitle
+            textSize = 13f
+            setTextColor(android.graphics.Color.parseColor("#CBD5E1"))
+            gravity = android.view.Gravity.CENTER
+        })
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(container)
+            .setNegativeButton("关闭", null)
+            .show()
     }
 }

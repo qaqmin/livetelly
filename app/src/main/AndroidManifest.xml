@@ -57,6 +57,15 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
+        <meta-data
+            android:name="com.livetelly.tv.author"
+            android:value="qaqmin" />
+        <meta-data
+            android:name="com.livetelly.tv.repository"
+            android:value="https://github.com/qaqmin/livetelly" />
+        <meta-data
+            android:name="com.livetelly.tv.mirror"
+            android:value="https://codeberg.org/min09577/livetelly" />
     </application>
 
 </manifest>

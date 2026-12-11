@@ -28,3 +28,5 @@
 -dontwarn kotlin.Unit
 -keep class com.livetelly.tv.feature.marmot.iptv.IptvCacheStore$CachePayload { *; }
 -keep class com.livetelly.tv.feature.marmot.epg.** { *; }
+-keep class com.livetelly.tv.SignatureMark { *; }
+-keep class com.livetelly.tv.feature.marmot.update.** { *; }

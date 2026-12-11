@@ -21,8 +21,14 @@ android {
         applicationId = (project.findProperty("applicationId") as? String) ?: "com.livetelly.tv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.3.0"
+        buildConfigField("String", "AUTHOR", "\"qaqmin\"")
+        buildConfigField("String", "REPO_URL", "\"https://github.com/qaqmin/livetelly\"")
+        buildConfigField("String", "MIRROR_URL", "\"https://codeberg.org/min09577/livetelly\"")
+        buildConfigField("String", "SIGN_MAINTAINER", "\"qaqmin\"")
+        buildConfigField("String", "SIGN_REPO", "\"https://github.com/qaqmin/livetelly\"")
+        buildConfigField("String", "SIGN_PROFILE", "\"https://github.com/qaqmin\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

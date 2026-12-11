@@ -78,6 +78,12 @@ Of course, it is entirely voluntary — please don't feel any pressure. If you f
 
 ---
 
+## 🆕 v1.3.0 — About & Update Checker + Code-Level Anti-Tamper (`SignatureMark`)
+
+> - **About & Dual-Channel Update Check**: New **关于与更新** dialog in MENU showing version, maintainer (`qaqmin / min09577`), official GitHub/Codeberg URLs, repo QR code, live signature status, and one-click **检查更新** (GitHub primary + Codeberg fallback with QR APK download).
+> - **Code-Level Provenance & Anti-Tamper**: TiebaLite-style `SignatureMark` with AES-128-CTR encrypted authorship watermark, runtime package & signing-cert SHA-256 verification, `BuildConfig` fields, and `AndroidManifest.xml` `<meta-data>`.
+> - **Release Artifact**: `LiveTelly-v1.3.0-release.apk` (`3.5 MB`, SHA-256 `4e23517f360b5b9d0a7421afc972406637b22efc7c634055afc30e0b84eaf814`).
+
 ## 🆕 v1.2.0 — EPG Program Guide, Multi-Line Speed Test, Boot Auto-Start & LAN QR M3U Upload
 
 > - **EPG Program Guide**: Live current/next program info and cyan progress bar in the Cinema OSD with smart channel name normalization (`CCTV1`–`CCTV17`, satellite channels) and per-day caching.

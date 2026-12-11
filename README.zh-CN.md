@@ -78,6 +78,12 @@
 
 ---
 
+## 🆕 v1.3.0 — 关于与双渠道检查更新、代码级防盗校验 (`SignatureMark`)
+
+> - **关于页面与双渠道检查更新**：MENU 菜单新增 **关于与更新** 弹窗，展示当前版本、维护作者（`qaqmin / min09577`）、官方 GitHub / Codeberg 仓库地址、官方签名校验状态、仓库二维码，支持一键 **检查更新**（GitHub 主渠道 + Codeberg 备用镜像，发现新版本自动生成安装包下载二维码）。
+> - **代码级防盗校验（参考 TiebaLite 架构）**：内置 `SignatureMark`（AES-128-CTR 加密作者与官方仓库水印 + 运行时包名与官方签名证书 SHA-256 校验）、`BuildConfig` 与 `AndroidManifest.xml` `<meta-data>` 原创声明，以及 `SignatureMarkTest` / `UpdateCheckerTest` 单元测试。
+> - **发布产物**：`LiveTelly-v1.3.0-release.apk`（`3.5 MB`，SHA-256：`4e23517f360b5b9d0a7421afc972406637b22efc7c634055afc30e0b84eaf814`）。
+
 ## 🆕 v1.2.0 — EPG 电子节目单、多线并发测速、开机自启与局域网扫码传源
 
 > - **EPG 电子节目单**：自动规范化频道名称（央视 / 卫视 / 4K / 高清后缀），在影院级底部 OSD 中实时展示**正在播出、下一档节目与青色播放进度条**，按天缓存且在无 EPG 源时优雅隐藏。

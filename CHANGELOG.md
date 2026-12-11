@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.3.0 (2026-12-11)
+- **Code-Level Anti-Tamper & Provenance (`SignatureMark`, TiebaLite Standard)**: Embedded AES-128-CTR encrypted author/repository watermark (`qaqmin|https://github.com/qaqmin/livetelly`) and official signing-certificate SHA-256 verification (`SignatureMark.verifyRuntimeIntegrity`), paired with `BuildConfig` provenance fields, `AndroidManifest.xml` `<meta-data>`, ProGuard keep rules, and `SignatureMarkTest`.
+- **About & Dual-Channel Update Checker (`UpdateChecker`)**: Added **关于与更新** in the MENU dock displaying version info, maintainer (`qaqmin / min09577`), official GitHub & Codeberg repository URLs, live official-signature verification badge, official repository QR code, and one-click **检查更新** (GitHub Releases primary + Codeberg mirror fallback with SemVer comparison and direct APK download QR code).
+- **Dedicated Keystore Archived**: Dedicated LiveTelly release keystore (`livetelly_qaqmin`, cert SHA-256 `eada962c...`) verified via `apksigner` and archived to private cloud storage.
+- **Release Artifact**: `LiveTelly-v1.3.0-release.apk` (`3.5 MB`, SHA-256 `4e23517f360b5b9d0a7421afc972406637b22efc7c634055afc30e0b84eaf814`).
+
 ## v1.2.0 (2026-12-11)
 - **EPG Electronic Program Guide (`EpgRepository`)**: Automatically normalizes channel names (CCTV / satellite / 4K / HD variants), fetches daily TV EPG with in-memory caching, and displays the current program, next program, and a live cyan progress bar directly inside the Cinema OSD Info Bar (gracefully hidden on non-EPG streams).
 - **Multi-Line Speed Test & Auto-Switch on Stall (`StreamSpeedTester`)**: Added **⚡ 测速优选线路** in the MENU dock to probe all backup lines in parallel (`1.8s` timeout) and switch to the lowest-latency stream, plus a persisted **卡顿自动切源：开 / 关** toggle governing automatic failover on buffering timeout or playback stall.
